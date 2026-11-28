@@ -227,6 +227,11 @@ class PlanningApi {
   /// `DELETE /tasks/{id}`.
   Future<void> deleteTask(String id) => _dio.delete<Object?>('/tasks/$id');
 
+  /// `DELETE /calendar/entries/{id}`: deletes the event in the calendar app. The server refuses
+  /// an event of a calendar that cannot be changed.
+  Future<void> deleteEntry(String id) =>
+      _dio.delete<Object?>('/calendar/entries/$id');
+
   /// `PATCH /calendar/entries/{id}` with a new time. The event keeps its title.
   Future<void> moveEntry(String id, DateTime start, DateTime end) =>
       _dio.patch<Object?>('/calendar/entries/$id', data: {

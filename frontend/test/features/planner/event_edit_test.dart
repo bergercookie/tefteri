@@ -269,6 +269,88 @@ void main() {
     expect(_patch(api), {'title': 'Public holiday'});
   });
 
+  group('deleting an event', () {
+    Future<FakeApi> open(WidgetTester tester, {Map<String, Object?>? extra}) =>
+        _open(tester, _event(),
+            api: _api([_event()], extra: extra ?? const {}));
+
+    Map<String, Object?> deletes() => {
+          'DELETE /calendar/entries/e1': const NoContent(),
+        };
+
+    testWidgets('asks first, then deletes and closes', (tester) async {
+      final api = await open(tester, extra: deletes());
+      await tester.tap(find.byKey(const Key('event-delete')));
+      await settle(tester);
+      expect(find.byKey(const Key('event-delete-confirm')), findsOneWidget);
+      expect(find.textContaining('This cannot be undone'), findsOneWidget);
+      // Nothing is deleted before the answer.
+      expect(api.where('DELETE /calendar/entries/e1'), isEmpty);
+      await tester.tap(find.byKey(const Key('event-delete-confirm-yes')));
+      await settle(tester);
+      expect(api.where('DELETE /calendar/entries/e1'), hasLength(1));
+      expect(find.byKey(const Key('event-details')), findsNothing);
+      // The calendar loads again, so that the block is gone.
+      expect(api.where('GET /calendar').length, greaterThan(1));
+    });
+
+    testWidgets('Cancel in the question deletes nothing', (tester) async {
+      final api = await open(tester, extra: deletes());
+      await tester.tap(find.byKey(const Key('event-delete')));
+      await settle(tester);
+      await tester.tap(find.text('Cancel').last);
+      await settle(tester);
+      expect(api.where('DELETE /calendar/entries/e1'), isEmpty);
+      expect(find.byKey(const Key('event-details')), findsOneWidget);
+    });
+
+    testWidgets('a refusal shows the message and keeps the pop-up',
+        (tester) async {
+      final api = await open(tester, extra: {
+        'DELETE /calendar/entries/e1': const ApiFailure(
+            502, 'Google Calendar did not answer.', 'backend_unavailable'),
+      });
+      await tester.tap(find.byKey(const Key('event-delete')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('event-delete-confirm-yes')));
+      await settle(tester);
+      expect(find.text('Google Calendar did not answer.'), findsOneWidget);
+      expect(find.byKey(const Key('event-details')), findsOneWidget);
+      expect(api.where('DELETE /calendar/entries/e1'), hasLength(1));
+    });
+
+    testWidgets('an event of a read-only calendar has no Delete',
+        (tester) async {
+      await _open(tester, _event(readOnly: true));
+      expect(find.byKey(const Key('event-delete')), findsNothing);
+    });
+
+    testWidgets('an event in several calendars says that one copy goes',
+        (tester) async {
+      final api = _api([
+        calItem('entry', 'e1', 'Offsite',
+            start: _at(9),
+            end: _at(10),
+            calendar: 'Work',
+            containerId: 'k1',
+            uid: 'u1'),
+        calItem('entry', 'e2', 'Offsite',
+            start: _at(9),
+            end: _at(10),
+            calendar: 'Family',
+            containerId: 'k2',
+            uid: 'u1'),
+      ], extra: deletes());
+      await pumpPlanner(tester, api);
+      await tester.tap(find.byKey(const Key('block-entry-e1')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('event-delete')));
+      await settle(tester);
+      expect(find.textContaining('deleted in Work only'), findsOneWidget);
+      expect(find.textContaining('other calendars stay'), findsOneWidget);
+    });
+  });
+
   testWidgets('an HTML description shows formatted first', (tester) async {
     await _open(
         tester,

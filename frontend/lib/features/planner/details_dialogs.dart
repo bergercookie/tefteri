@@ -829,6 +829,56 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
     navigator.pop();
   }
 
+  /// Asks, and then deletes the event in the calendar app. An event cannot be brought back, so
+  /// the question names what is lost. The pop-up stays open, with the message, when the calendar
+  /// app refuses.
+  Future<void> _delete() async {
+    final shared = _event.alsoIn.isNotEmpty;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('event-delete-confirm'),
+        title: Text('Delete \u201c${_event.title}\u201d?'),
+        content: Text(
+          shared
+              ? 'It is deleted in ${_event.calendar ?? 'the first calendar'} only. '
+                  'The copies in your other calendars stay.'
+              : 'It is deleted in your calendar app too. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: const Key('event-delete-confirm-yes'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    final actions = ref.read(plannerActionsProvider);
+    final api = ref.read(planningApiProvider);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await api.deleteEntry(_event.id);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = apiErrorMessage(e);
+        });
+      }
+      return;
+    }
+    actions.refresh();
+    navigator.pop();
+  }
+
   /// A text field for typed input, with a button that opens a picker that the
   /// mouse can use. Tab skips the button.
   Widget _typedField({
@@ -1085,6 +1135,15 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
           ),
         ),
         actions: [
+          // Only for an event that can be changed: a calendar that is read-only refuses it.
+          if (_editable)
+            TextButton(
+              key: const Key('event-delete'),
+              style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error),
+              onPressed: _busy ? null : _delete,
+              child: const Text('Delete'),
+            ),
           TextButton(
             key: const Key('event-details-close'),
             onPressed: _busy ? null : () => Navigator.of(context).pop(),

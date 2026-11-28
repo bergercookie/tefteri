@@ -324,13 +324,18 @@ Press Tab to go from one field to the next. Choose Save, or press Ctrl+Enter. Te
 change to your calendar app, for example Google Calendar. Choose Cancel to close the pop-up without
 a change.
 
-![The pop-up of the event Team standup. It has the fields Title, Day, Starts at, Length, Place and Description, a line that shows when the event ends, and the buttons Cancel and Save.](../images/planner-event-edit.png)
+![The pop-up of the event Team standup. It has the fields Title, Day, Starts at, Length, Place and Description, a line that shows when the event ends, and the buttons Delete, Cancel and Save.](../images/planner-event-edit.png)
+
+To delete the event, choose Delete in the pop-up. Tefteri asks first, and tells you that the event
+is deleted in your calendar app too and that you cannot undo this. Choose Delete again to confirm,
+or Cancel to keep the event. The calendar then loads again without the event.
 
 - The pop-up of an event in a calendar that is read-only shows the details and cannot be saved. It
   says so.
 - An all-day event has no time fields. You can change its title, its place and its description.
-- An event that is in more than one calendar changes in the first calendar only. The pop-up says
-  which one.
+- An event that is in more than one calendar changes in the first calendar only, and Delete also
+  deletes the copy in that calendar only. The pop-up says which one.
+- An event in a calendar that is read-only has no Delete button.
 - If the calendar app does not accept the change, tefteri shows the reason and keeps the pop-up
   open, so that you do not lose what you typed.
 
