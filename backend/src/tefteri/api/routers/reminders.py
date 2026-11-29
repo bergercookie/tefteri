@@ -32,6 +32,8 @@ class ReminderOut(BaseModel):
     """``Starts`` or ``Due``."""
     detail: str | None = None
     """The project of a task or the place of an event."""
+    task_id: str | None = None
+    """The id of the task, for a task reminder. The notification has buttons that act on it."""
 
     @classmethod
     def of(cls, r: Reminder) -> "ReminderOut":
@@ -46,6 +48,7 @@ class ReminderOut(BaseModel):
             at=r.at,
             verb=r.verb,
             detail=r.detail,
+            task_id=r.task_id,
         )
 
 

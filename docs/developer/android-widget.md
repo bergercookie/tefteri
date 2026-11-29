@@ -57,3 +57,26 @@ agree with the routes of the app.
 
 The widget itself is not tested in CI. No build job runs it on a device or an emulator. To try
 it, build the APK, install it, and add the widget as the user guide says.
+
+## The buttons of a task notification
+
+`ReminderScheduler.show` adds three actions to the notification of a task (`kind` task with a
+`task_id` that `GET /reminders` sends): `TaskOp.COMPLETE`, `NO_DATE` and `TOMORROW`. Android shows
+three actions at most. Each action is a broadcast to `ReminderReceiver` (`ACTION_TASK`) that holds
+the whole reminder (`putItem`) and the operation. The receiver calls `TaskActions.run` on another
+thread, with the login that the app saved:
+
+| Operation | Call |
+| --- | --- |
+| complete | `POST /tasks/{id}/complete` |
+| no date | `DELETE /tasks/{id}/schedule` |
+| tomorrow | `POST /tasks/{id}/tomorrow` |
+
+When the call works, the notification is cancelled and the alarms are set again (a task that
+moved has a new reminder time). When it fails, `show` posts the notification again with a line
+that says why. A 404 counts as done only when the body has the code `not_found` or `remote_gone`
+(the task is gone). A plain 404 is a server that does not have the route, and counts as a failure.
+
+`POST /tasks/{id}/tomorrow` is in `TaskService.move_to_tomorrow`. It uses the time zone of the
+user, keeps the hour and the minute (also across a change of summer time), keeps a whole-day task
+whole-day, and answers 422 `no_due_date` for a task with no due date.

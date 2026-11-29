@@ -12,19 +12,13 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ReminderScheduler.ACTION_SYNC -> background { ReminderScheduler.sync(app) }
             ReminderScheduler.ACTION_SHOW -> {
-                val id = intent.getStringExtra("id") ?: return
-                val item = ReminderItem(
-                    id = id,
-                    kind = intent.getStringExtra("kind") ?: "",
-                    title = intent.getStringExtra("title") ?: "",
-                    body = intent.getStringExtra("body") ?: "",
-                    fireAt = intent.getLongExtra("fireAt", System.currentTimeMillis()),
-                    link = intent.getStringExtra("link") ?: "/",
-                    at = intent.getLongExtra("at", -1L).takeIf { it >= 0 },
-                    verb = intent.getStringExtra("verb"),
-                    detail = intent.getStringExtra("detail"),
-                )
+                val item = ReminderScheduler.itemOf(intent) ?: return
                 background { ReminderScheduler.fire(app, item) }
+            }
+            ReminderScheduler.ACTION_TASK -> {
+                val item = ReminderScheduler.itemOf(intent) ?: return
+                val op = TaskOp.of(intent.getStringExtra("op")) ?: return
+                background { ReminderScheduler.runTaskAction(app, item, op) }
             }
         }
     }

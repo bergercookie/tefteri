@@ -9185,6 +9185,17 @@
             "title": "Link",
             "type": "string"
           },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -14945,6 +14956,50 @@
           }
         },
         "summary": "Schedule Task",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/tomorrow": {
+      "post": {
+        "description": "Move the task to tomorrow of the user, with the same time of day.\n\nA date-only task stays date-only. 422 ``no_due_date`` for a task that has no due date.",
+        "operationId": "move_task_to_tomorrow_api_v1_tasks__task_id__tomorrow_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Move Task To Tomorrow",
         "tags": [
           "tasks"
         ]

@@ -372,6 +372,20 @@ async def schedule_task(
     return ScheduleOut(task=TaskOut.of(task), overlaps=[EntryOut.of(e) for e in found])
 
 
+@router.post("/{task_id}/tomorrow")
+async def move_task_to_tomorrow(
+    task_id: uuid.UUID, request: Request, db: Db, user: CurrentUser
+) -> TaskOut:
+    """Move the task to tomorrow of the user, with the same time of day.
+
+    A date-only task stays date-only. 422 ``no_due_date`` for a task that has no due date.
+    """
+    service = _tasks(request)
+    task = await service.get(db, user.id, task_id)
+    task = await service.move_to_tomorrow(db, user.id, task, _now(request))
+    return await _out(db, user.id, task)
+
+
 @router.delete("/{task_id}/schedule")
 async def unschedule_task(
     task_id: uuid.UUID, request: Request, db: Db, user: CurrentUser

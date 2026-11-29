@@ -62,6 +62,8 @@ class Reminder:
     """``Starts`` or ``Due``: how ``at`` reads in the text."""
     detail: str | None = None
     """The project of a task or the place of an event."""
+    task_id: str | None = None
+    """The id of the task, for a task reminder. The notification offers actions on it."""
 
 
 def _utc(value: datetime) -> datetime:
@@ -152,6 +154,7 @@ class ReminderService:
                     at=anchor,
                     verb="Starts" if planned else "Due",
                     detail=project,
+                    task_id=str(t.id),
                 )
             )
         return out

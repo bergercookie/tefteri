@@ -1,9 +1,10 @@
 """Task use cases: write through to the task app first, then update the cache."""
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from random import Random
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -329,6 +330,29 @@ class TaskService:
         due = all_day_due(day, owner.timezone)
         task = await self._write_planned_time(db, user_id, task, due, all_day=True)
         return task, []
+
+    async def move_to_tomorrow(
+        self, db: AsyncSession, user_id: uuid.UUID, task: Task, now: datetime
+    ) -> Task:
+        """Move the task to tomorrow of the user, with the same time of day.
+
+        Tomorrow is the day after today in the time zone of the user, also for a task that is
+        overdue by days. A task for a date only stays a task for a date only. A task with a time
+        keeps its hour and minute on the new day, also across a change of summer time. A task
+        with no due date has nothing to move: ``Invalid`` with the code ``no_due_date``.
+        """
+        if task.due_at is None:
+            raise Invalid("This task has no due date to move.", "no_due_date")
+        owner = await _owner(db, user_id)
+        zone = ZoneInfo(owner.timezone)
+        tomorrow = _aware(now).astimezone(zone).date() + timedelta(days=1)
+        if task.all_day:
+            return await self._write_planned_time(
+                db, user_id, task, all_day_due(tomorrow, owner.timezone), all_day=True
+            )
+        clock = _aware(task.due_at).astimezone(zone).time()
+        due = datetime.combine(tomorrow, clock, tzinfo=zone).astimezone(UTC)
+        return await self._write_planned_time(db, user_id, task, due, all_day=False)
 
     async def unschedule(self, db: AsyncSession, user_id: uuid.UUID, task: Task) -> Task:
         """Remove the task's due date and time in the task app."""

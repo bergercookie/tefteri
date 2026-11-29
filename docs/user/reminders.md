@@ -39,6 +39,25 @@ These rules apply:
 - If you finish a task, move it or delete it after the notification was planned, tefteri does not
   show the notification.
 
+### Buttons on the notification of a task
+
+The notification of a task has three buttons. You do not have to open the app:
+
+| Button | What it does |
+| --- | --- |
+| ✅ Done | Marks the task as done. |
+| 🚫 No date | Removes the due date and the time of the task. |
+| 📅 Tomorrow | Moves the task to tomorrow, at the same time of day. A task for a whole day stays a task for a whole day. |
+
+When the button works, the notification goes away and a short message says what happened. If the
+server does not answer, the notification stays and a line says why, so that you can press the
+button again. Pull the notification down to see the buttons if you do not see them. Android shows
+at most three buttons, so there is no button for snooze.
+
+Tomorrow is the day after today in your time zone. A task that is late by several days also goes
+to tomorrow, and not to the next day after its old due date. The notifications of events and
+reviews have no buttons.
+
 ## Reviews
 
 You get a review notification only when the review is not done. If you did the review before the

@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import org.json.JSONObject
 
 /**
@@ -22,6 +25,7 @@ import org.json.JSONObject
 object ReminderScheduler {
     const val ACTION_SYNC = "dev.bergercookie.tefteri.reminders.SYNC"
     const val ACTION_SHOW = "dev.bergercookie.tefteri.reminders.SHOW"
+    const val ACTION_TASK = "dev.bergercookie.tefteri.reminders.TASK"
     const val CHANNEL = "reminders"
 
     private const val PREFS = "tefteri_reminders"
@@ -72,10 +76,10 @@ object ReminderScheduler {
         }
         for ((id, item) in wanted) {
             // The link is part of what was set: an alarm with an older link is set again.
-            if (scheduled.optString(id) == "${item.fireAt}|${item.link}|${item.at}|${item.detail}") continue
+            if (scheduled.optString(id) == "${item.fireAt}|${item.link}|${item.at}|${item.detail}|${item.taskId}") continue
             // A reminder whose time has just passed (a task that was added late) fires at once.
             set(context, alarms, item, maxOf(item.fireAt, now + 1_000))
-            scheduled.put(id, "${item.fireAt}|${item.link}|${item.at}|${item.detail}")
+            scheduled.put(id, "${item.fireAt}|${item.link}|${item.at}|${item.detail}|${item.taskId}")
         }
         val keep = JSONObject()
         for (id in fired.keys()) {
@@ -99,16 +103,7 @@ object ReminderScheduler {
             .setData(Uri.parse("tefteri-reminder:${Integer.toHexString(id.hashCode())}"))
 
     private fun set(context: Context, alarms: AlarmManager, item: ReminderItem, at: Long) {
-        val intent = showIntent(context, item.id)
-            .putExtra("id", item.id)
-            .putExtra("kind", item.kind)
-            .putExtra("title", item.title)
-            .putExtra("body", item.body)
-            .putExtra("fireAt", item.fireAt)
-            .putExtra("link", item.link)
-            .putExtra("at", item.at ?: -1L)
-            .putExtra("verb", item.verb)
-            .putExtra("detail", item.detail)
+        val intent = putItem(showIntent(context, item.id), item)
         val pending = PendingIntent.getBroadcast(
             context,
             item.id.hashCode(),
@@ -177,7 +172,82 @@ object ReminderScheduler {
         }
     }
 
-    private fun show(context: Context, item: ReminderItem) {
+    /** The intent of a button of a task notification: the receiver does the work off the main thread. */
+    private fun taskPending(context: Context, item: ReminderItem, op: TaskOp): PendingIntent {
+        val intent = putItem(
+            Intent(context, ReminderReceiver::class.java)
+                .setAction(ACTION_TASK)
+                // The reminder and the button are in the address, so that each button of each
+                // notification has an intent of its own.
+                .setData(Uri.parse("tefteri-reminder-task:${Integer.toHexString(item.id.hashCode())}/${op.key}")),
+            item,
+        ).putExtra("op", op.key)
+        return PendingIntent.getBroadcast(
+            context,
+            (item.id + op.key).hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /** Puts what the notification of [item] needs into an intent. [itemOf] reads it back. */
+    fun putItem(intent: Intent, item: ReminderItem): Intent =
+        intent
+            .putExtra("id", item.id)
+            .putExtra("kind", item.kind)
+            .putExtra("title", item.title)
+            .putExtra("body", item.body)
+            .putExtra("fireAt", item.fireAt)
+            .putExtra("link", item.link)
+            .putExtra("at", item.at ?: -1L)
+            .putExtra("verb", item.verb)
+            .putExtra("detail", item.detail)
+            .putExtra("taskId", item.taskId)
+
+    /** The reminder that an intent of [putItem] holds, or null when it holds none. */
+    fun itemOf(intent: Intent): ReminderItem? {
+        val id = intent.getStringExtra("id") ?: return null
+        return ReminderItem(
+            id = id,
+            kind = intent.getStringExtra("kind") ?: "",
+            title = intent.getStringExtra("title") ?: "",
+            body = intent.getStringExtra("body") ?: "",
+            fireAt = intent.getLongExtra("fireAt", System.currentTimeMillis()),
+            link = intent.getStringExtra("link") ?: "/",
+            at = intent.getLongExtra("at", -1L).takeIf { it >= 0 },
+            verb = intent.getStringExtra("verb"),
+            detail = intent.getStringExtra("detail"),
+            taskId = intent.getStringExtra("taskId"),
+        )
+    }
+
+    /**
+     * A button of the notification of a task was pressed. When the server did it, the notification
+     * goes away, a short message says what was done, and the alarms are set again (a task that
+     * moved to tomorrow has a reminder tomorrow). When it did not, the notification stays with a
+     * line that says why, so that the person can try again.
+     */
+    fun runTaskAction(context: Context, item: ReminderItem, op: TaskOp) {
+        val taskId = item.taskId ?: return
+        when (TaskActions.run(context, taskId, op)) {
+            TaskOutcome.Done -> {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.cancel(item.id.hashCode())
+                toast(context, context.getString(op.doneText))
+                sync(context)
+            }
+            TaskOutcome.SignIn -> show(context, item, context.getString(R.string.reminder_failed_sign_in))
+            TaskOutcome.NoDueDate -> show(context, item, context.getString(R.string.reminder_failed_no_due_date))
+            TaskOutcome.Failed -> show(context, item, context.getString(R.string.reminder_failed_server))
+        }
+    }
+
+    private fun toast(context: Context, text: String) {
+        Handler(Looper.getMainLooper()).post { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Shows the notification of [item]. [note] is a line under the text, for a button that failed. */
+    fun show(context: Context, item: ReminderItem, note: String? = null) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -203,11 +273,23 @@ object ReminderScheduler {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
         }
+        // A task has buttons: done, no due date, tomorrow. Android shows three at most.
+        if (item.kind == "task" && !item.taskId.isNullOrEmpty()) {
+            for ((op, label) in listOf(
+                TaskOp.COMPLETE to R.string.reminder_action_complete,
+                TaskOp.NO_DATE to R.string.reminder_action_no_date,
+                TaskOp.TOMORROW to R.string.reminder_action_tomorrow,
+            )) {
+                @Suppress("DEPRECATION")
+                builder.addAction(0, context.getString(label), taskPending(context, item, op))
+            }
+        }
+        val text = listOfNotNull(item.text(), note).joinToString("\n")
         val notification = builder
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(item.title)
-            .setContentText(item.text())
-            .setStyle(Notification.BigTextStyle().bigText(item.text()))
+            .setContentText(note ?: item.text())
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(tap)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)

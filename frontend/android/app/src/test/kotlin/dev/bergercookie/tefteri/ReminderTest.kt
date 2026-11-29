@@ -29,6 +29,13 @@ class ReminderTest {
     private var server: ServerSocket? = null
     private val paths = mutableListOf<String>()
     private var status = 200
+
+    /** Every call as `METHOD path`, in order. */
+    private val calls = mutableListOf<String>()
+
+    /** The answer to a call on a task (a button of a notification), and its body. */
+    private var actionStatus = 200
+    private var actionBody = "{}"
     private var reminders = listOf<ReminderItem>()
     private val now = 1_900_000_000_000L
 
@@ -51,7 +58,9 @@ class ReminderTest {
                 try {
                     http.accept().use { socket ->
                         val input = socket.getInputStream().bufferedReader()
-                        val path = input.readLine().split(" ")[1]
+                        val requestLine = input.readLine().split(" ")
+                        val path = requestLine[1]
+                        synchronized(calls) { calls.add("${requestLine[0]} $path") }
                         var auth: String? = null
                         while (true) {
                             val line = input.readLine()
@@ -59,15 +68,17 @@ class ReminderTest {
                             if (line.startsWith("Authorization:", ignoreCase = true)) auth = line.substringAfter(":").trim()
                         }
                         synchronized(paths) { paths.add("$path|$auth") }
-                        val bytes = json(reminders).toByteArray()
+                        val onTask = path.startsWith("/api/v1/tasks/")
+                        val code = if (onTask) actionStatus else status
+                        val bytes = (if (onTask) actionBody else json(reminders)).toByteArray()
                         val out = socket.getOutputStream()
-                        val head = if (status == 200) {
+                        val head = if (code == 200) {
                             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
                         } else {
-                            "HTTP/1.1 $status Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            "HTTP/1.1 $code Error\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
                         }
                         out.write(head.toByteArray())
-                        if (status == 200) out.write(bytes)
+                        out.write(bytes)
                         out.flush()
                     }
                 } catch (e: Exception) {
@@ -223,5 +234,113 @@ class ReminderTest {
     fun aReviewKeepsTheTextOfTheServer() {
         val review = ReminderItem("r", "weekly_review", "Review", "Look back.", now, "/")
         assertEquals("Look back.", review.text())
+    }
+
+    // --- The buttons of the notification of a task ---
+
+    private val taskItem = ReminderItem(
+        "task:abc", "task", "Call Sam", "Due at 14:30", now, "/?date=2030-03-10", taskId = "t-42",
+    )
+
+    private fun shown(item: ReminderItem): Notification? = notifications.getNotification(item.id.hashCode())
+
+    private fun bigText(n: Notification): String = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+
+    @Test
+    fun `the notification of a task has three buttons and the others have none`() {
+        ReminderScheduler.show(context, taskItem)
+        val titles = shown(taskItem)!!.actions.map { it.title.toString() }
+        assertEquals(listOf("\u2705 Done", "\uD83D\uDEAB No date", "\uD83D\uDCC5 Tomorrow"), titles)
+
+        val event = taskItem.copy(id = "event:1", kind = "event", taskId = null)
+        ReminderScheduler.show(context, event)
+        assertNull(shown(event)!!.actions)
+        val review = taskItem.copy(id = "weekly:1", kind = "weekly_review", taskId = null)
+        ReminderScheduler.show(context, review)
+        assertNull(shown(review)!!.actions)
+    }
+
+    @Test
+    fun `a button carries the task and the operation to the receiver`() {
+        ReminderScheduler.show(context, taskItem)
+        val ops = shown(taskItem)!!.actions.map { action ->
+            val intent = shadowOf(action.actionIntent).savedIntent
+            assertEquals(ReminderScheduler.ACTION_TASK, intent.action)
+            assertEquals(taskItem, ReminderScheduler.itemOf(intent))
+            intent.getStringExtra("op")
+        }
+        assertEquals(listOf("complete", "nodate", "tomorrow"), ops)
+        // The three buttons are three different intents.
+        val all = shown(taskItem)!!.actions.map { shadowOf(it.actionIntent).savedIntent.dataString }
+        assertEquals(3, all.toSet().size)
+    }
+
+    @Test
+    fun `an alarm that holds a task id still shows the buttons`() {
+        ReminderScheduler.show(context, ReminderScheduler.itemOf(ReminderScheduler.putItem(android.content.Intent(), taskItem))!!)
+        assertEquals(3, shown(taskItem)!!.actions.size)
+    }
+
+    @Test
+    fun `done calls the server, takes the notification away and sets the alarms again`() {
+        ReminderScheduler.show(context, taskItem)
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.COMPLETE)
+        assertEquals("POST /api/v1/tasks/t-42/complete", calls.first())
+        assertTrue(paths.first().endsWith("|Bearer token-1"))
+        assertNull(shown(taskItem))
+        // The alarms are asked for again: a task that is done has no reminder.
+        assertTrue(calls.last(), calls.last().startsWith("GET /api/v1/reminders"))
+    }
+
+    @Test
+    fun `no date removes the due date and tomorrow moves the task`() {
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.NO_DATE)
+        assertEquals("DELETE /api/v1/tasks/t-42/schedule", calls.first())
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.TOMORROW)
+        assertTrue(calls.toString(), "POST /api/v1/tasks/t-42/tomorrow" in calls)
+    }
+
+    @Test
+    fun `a server that does not answer leaves the notification with the reason`() {
+        actionStatus = 503
+        ReminderScheduler.show(context, taskItem)
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.COMPLETE)
+        val n = shown(taskItem)!!
+        assertTrue(bigText(n), bigText(n).contains("Could not reach the server"))
+        assertEquals(3, n.actions.size) // the person can try again
+        assertEquals(listOf("POST /api/v1/tasks/t-42/complete"), calls) // and no sync after a failure
+    }
+
+    @Test
+    fun `a task that is gone counts as done, but a 404 from an old server does not`() {
+        actionStatus = 404
+        actionBody = """{"detail": "Not found", "code": "not_found"}"""
+        ReminderScheduler.show(context, taskItem)
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.COMPLETE)
+        assertNull(shown(taskItem))
+
+        // An old server has no route for tomorrow: the answer is a plain 404.
+        actionBody = """{"detail": "Not Found"}"""
+        ReminderScheduler.show(context, taskItem)
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.TOMORROW)
+        assertTrue(bigText(shown(taskItem)!!).contains("Could not reach the server"))
+    }
+
+    @Test
+    fun `a task with no due date and a login that is gone have their own messages`() {
+        actionStatus = 422
+        ReminderScheduler.show(context, taskItem)
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.TOMORROW)
+        assertTrue(bigText(shown(taskItem)!!).contains("no due date"))
+
+        actionStatus = 401
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.COMPLETE)
+        assertTrue(bigText(shown(taskItem)!!).contains("sign in"))
+
+        signIn(null, null)
+        calls.clear()
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.COMPLETE)
+        assertTrue(calls.isEmpty()) // nothing to ask without a login
+        assertTrue(bigText(shown(taskItem)!!).contains("sign in"))
     }
 }

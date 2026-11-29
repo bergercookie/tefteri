@@ -31,6 +31,15 @@
     <string name="agenda_empty">Nothing planned for this day</string>
     <string name="agenda_sign_in">Sign in to Tefteri to see your agenda</string>
     <string name="agenda_failed">Could not load the agenda. Tap refresh to try again</string>
+    <string name="reminder_action_complete">✅ Done</string>
+    <string name="reminder_action_no_date">🚫 No date</string>
+    <string name="reminder_action_tomorrow">📅 Tomorrow</string>
+    <string name="reminder_done_complete">✅ Marked as done</string>
+    <string name="reminder_done_no_date">🚫 Due date removed</string>
+    <string name="reminder_done_tomorrow">📅 Moved to tomorrow</string>
+    <string name="reminder_failed_server">⚠️ Could not reach the server. Try again.</string>
+    <string name="reminder_failed_sign_in">⚠️ Open Tefteri and sign in, then try again.</string>
+    <string name="reminder_failed_no_due_date">⚠️ This task has no due date to move.</string>
     <string name="reminders_channel">Reminders</string>
     <string name="reminders_channel_description">Tasks that are due, calendar events and the weekly, monthly and annual reviews</string>
 </resources>

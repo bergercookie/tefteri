@@ -23,6 +23,8 @@ data class ReminderItem(
     val verb: String? = null,
     /** The project of a task or the place of an event. */
     val detail: String? = null,
+    /** The id of the task, for a task reminder. The buttons of the notification act on it. */
+    val taskId: String? = null,
 ) {
     /**
      * The text of the notification. For a task or an event the time is written in the time zone
@@ -92,6 +94,7 @@ object ReminderData {
                     at = if (r.isNull("at")) null else millis(r.getString("at")),
                     verb = if (r.isNull("verb")) null else r.optString("verb"),
                     detail = if (r.isNull("detail")) null else r.optString("detail"),
+                    taskId = if (r.isNull("task_id")) null else r.optString("task_id").ifEmpty { null },
                 )
             }
             ReminderResult.Loaded(items)
