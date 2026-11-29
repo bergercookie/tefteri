@@ -33,15 +33,14 @@ Future<void> _pump(WidgetTester tester,
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  testWidgets('versions are hidden until the switch is on', (tester) async {
+  testWidgets('the card has no switch for the versions', (tester) async {
     await _pump(tester);
+    // The versions are in the admin settings, not here.
+    expect(find.byKey(const Key('show-versions-switch')), findsNothing);
     expect(find.byKey(const Key('backend-version')), findsNothing);
-    await tester.tap(find.byKey(const Key('show-versions-switch')));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('backend-version'))).data,
-        '1.3.0');
-    expect(tester.widget<Text>(find.byKey(const Key('app-version'))).data,
-        '1.4.0 (build 2)');
+    expect(find.byKey(const Key('app-version')), findsNothing);
+    expect(find.text('Show versions'), findsNothing);
+    expect(find.byKey(const Key('check-updates')), findsOneWidget);
   });
 
   testWidgets('the update check asks for the latest release', (tester) async {

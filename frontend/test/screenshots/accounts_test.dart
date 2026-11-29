@@ -53,6 +53,22 @@ void main() {
     await pumpScreen(
         tester,
         FakeApi({
+          'GET /me/android-app': {
+            'version': '1.4.0',
+            'available': true,
+            'release_url':
+                'https://github.com/example/tefteri/releases/tag/v1.4.0',
+            'obtainium_link': 'obtainium://app/%7B%22id%22%3A%22tefteri%22%7D',
+            'qr': [
+              '1110111',
+              '1010101',
+              '1110111',
+              '0001000',
+              '1110101',
+              '1010010',
+              '1110111',
+            ],
+          },
           'GET /me/api-keys': [
             {
               'id': 'k1',

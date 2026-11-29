@@ -1,5 +1,5 @@
-/// Settings card for the Android and Linux apps: show the backend and
-/// application versions, choose a release channel and check for updates.
+/// Settings card for the Android and Linux apps: check for updates. The versions of the backend
+/// and of the app are in the admin settings.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -8,9 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
 import '../../core/open_url.dart';
-import '../../core/server_address.dart';
 import '../../core/update_check.dart';
-import '../../core/versions.dart';
 import '../../theme/theme.dart';
 
 /// True for the clients that are installed (Android and Linux), which can be
@@ -52,7 +50,6 @@ class _VersionsCardState extends ConsumerState<VersionsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final show = ref.watch(showVersionsProvider);
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     return Card(
@@ -62,35 +59,6 @@ class _VersionsCardState extends ConsumerState<VersionsCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SwitchListTile(
-              key: const Key('show-versions-switch'),
-              title: const Text('Show versions'),
-              subtitle: const Text('The backend and the application version.'),
-              value: show,
-              onChanged: (v) => ref.read(showVersionsProvider.notifier).set(v),
-            ),
-            if (show) ...[
-              _versionRow(
-                  'Backend version',
-                  'backend-version',
-                  ref
-                      .watch(serverVersionProvider(
-                          ref.watch(serverAddressProvider)))
-                      .when(
-                        data: (v) => v,
-                        loading: () => 'Checking...',
-                        error: (_, __) => 'Unknown (cannot reach the server)',
-                      )),
-              _versionRow(
-                  'Application version',
-                  'app-version',
-                  ref.watch(appVersionProvider).when(
-                        data: (v) => '$v',
-                        loading: () => 'Checking...',
-                        error: (_, __) => 'Unknown',
-                      )),
-            ],
-            const Divider(),
             Padding(
               padding:
                   const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 0),
@@ -122,12 +90,6 @@ class _VersionsCardState extends ConsumerState<VersionsCard> {
       ),
     );
   }
-
-  Widget _versionRow(String label, String key, String value) => ListTile(
-        dense: true,
-        title: Text(label),
-        trailing: Text(value, key: Key(key)),
-      );
 
   Widget _resultView(UpdateResult r, TextTheme text) {
     final newer = r.status == UpdateStatus.available;

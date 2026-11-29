@@ -1,12 +1,10 @@
-/// The versions of the app and of the server, and what the user chose to
-/// show of them.
+/// The versions of the app and of the server.
 library;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 /// The version of this app: the build name (`1.4.0`) and build number.
 class AppVersion {
@@ -66,26 +64,3 @@ final serverVersionProvider =
   if (version is! String) throw StateError('not a tefteri server');
   return version;
 });
-
-const _showVersionsKey = 'show_versions';
-
-/// Whether Settings shows the backend and application versions.
-class ShowVersions extends StateNotifier<bool> {
-  /// Starts with the saved choice (off until it is read).
-  ShowVersions() : super(false) {
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) state = p.getBool(_showVersionsKey) ?? false;
-    }, onError: (_) {}); // no saved choice: keep the default
-  }
-
-  /// Sets and saves the choice.
-  Future<void> set(bool value) async {
-    state = value;
-    await (await SharedPreferences.getInstance())
-        .setBool(_showVersionsKey, value);
-  }
-}
-
-/// The saved "show versions" choice.
-final showVersionsProvider =
-    StateNotifierProvider<ShowVersions, bool>((_) => ShowVersions());
