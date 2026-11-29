@@ -36,6 +36,12 @@ To keep the Android app in step with the server, use [Obtainium](https://obtaini
 
 The card has no link when the server is not a published release (for example a development build).
 
+If Obtainium says "Could not find a suitable release", the link comes from an older version of the
+server. That link only works while the server runs the newest release. Update the server, and add
+the app again with the new link or code. You can also open Tefteri in Obtainium and turn on
+"Fallback to older releases". Obtainium then looks through the recent releases and installs the one
+of your server, even when it is not the newest.
+
 In a web browser, open the address that your administrator gives you.
 
 Every change that reaches the main branch becomes a new release, with a new version number. The

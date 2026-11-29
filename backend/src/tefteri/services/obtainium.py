@@ -58,7 +58,12 @@ def obtainium_link(release: AppRelease, repo: str) -> str:
     owner = repo.split("/")[0]
     settings = {
         "includePrereleases": release.prerelease,
-        "fallbackToOlderReleases": False,
+        # Must be true. With false, Obtainium looks at the newest release only and gives up with
+        # "Could not find a suitable release" when its title is not the pinned one. Every push to
+        # the main branch is a release, so the newest release is almost never the one of this
+        # server. With true, Obtainium goes through the latest 100 releases and takes the newest
+        # one whose title matches.
+        "fallbackToOlderReleases": True,
         "filterReleaseTitlesByRegEx": "^" + re.escape(release.title).replace("\\ ", " ") + "$",
         "apkFilterRegEx": r"\.apk$",
         "autoApkFilterByArch": True,
