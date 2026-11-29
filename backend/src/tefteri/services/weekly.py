@@ -41,6 +41,7 @@ from tefteri.domain.milestones import (
 )
 from tefteri.domain.periods import PeriodType, month_of_week, period_start
 from tefteri.domain.ports import TaskBackend
+from tefteri.domain.timeutil import due_order
 from tefteri.services.classification import ClassificationService
 from tefteri.services.connections import ConnectionService
 from tefteri.services.errors import Invalid, NotFound, guard
@@ -460,8 +461,19 @@ class WeeklyService:
                         view.done_tasks += 1
                         continue
                     view.open_tasks.append(tv)
-                view.committed.sort(key=lambda v: (v.planned_day or date.max, v.task.title))
-                view.open_tasks.sort(key=lambda v: (v.planned_day or date.max, v.task.title))
+                # By day, and inside a day by due time.
+                view.committed.sort(
+                    key=lambda v: (
+                        v.planned_day or date.max,
+                        due_order(v.task.due_at, v.task.title),
+                    )
+                )
+                view.open_tasks.sort(
+                    key=lambda v: (
+                        v.planned_day or date.max,
+                        due_order(v.task.due_at, v.task.title),
+                    )
+                )
             views.append(view)
         return views
 

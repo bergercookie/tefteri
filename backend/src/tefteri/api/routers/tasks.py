@@ -16,6 +16,7 @@ from tefteri.api.task_links import task_base_url, task_url
 from tefteri.db.models.connection import Connection, SourceContainer
 from tefteri.db.models.task import Task
 from tefteri.domain.enums import SyncState
+from tefteri.domain.timeutil import due_order
 from tefteri.services import task_filters
 from tefteri.services.errors import Invalid
 from tefteri.services.settings import MAX_REMINDER_MINUTES
@@ -183,6 +184,8 @@ async def list_tasks(
                 work=scope.of_container(t.container_id),
             )
         )
+    # The earliest due date first; a task with no due date goes last.
+    out.sort(key=lambda t: due_order(t.due_at, t.title))
     return out
 
 

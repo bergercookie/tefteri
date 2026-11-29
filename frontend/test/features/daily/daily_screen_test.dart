@@ -180,6 +180,26 @@ void main() {
     expect(api.where('DELETE /tasks/t1'), hasLength(1));
   });
 
+  testWidgets('the tasks are in due order, whatever order the server sends',
+      (tester) async {
+    Map<String, Object?> task(String id, String title, String? due) =>
+        {...taskJson(id, title), 'due_at': due};
+    final day = _day()
+      ..['tasks'] = [
+        task('c', 'No time given', null),
+        task('b', 'Afternoon', '2026-11-01T15:00:00Z'),
+        task('a', 'Morning', '2026-11-01T08:00:00Z'),
+        task('e', 'b same time', '2026-11-01T12:00:00Z'),
+        task('d', 'A same time', '2026-11-01T12:00:00Z'),
+      ];
+    await _pump(tester, _api({_path: day}));
+    double top(String id) => tester.getTopLeft(find.byKey(Key('task-$id'))).dy;
+    final order = ['a', 'd', 'e', 'b', 'c']
+      ..sort((x, y) => top(x).compareTo(top(y)));
+    // Morning, 12:00 by title, afternoon, and the task with no due time last.
+    expect(order, ['a', 'd', 'e', 'b', 'c']);
+  });
+
   testWidgets('quick add sends the title to the task connection',
       (tester) async {
     final api = _api({'POST /tasks': taskJson('t9', 'Call Sam')});

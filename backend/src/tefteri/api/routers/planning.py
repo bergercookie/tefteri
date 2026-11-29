@@ -16,7 +16,7 @@ from tefteri.db.models.connection import SourceContainer
 from tefteri.db.models.project_label import ProjectLabel
 from tefteri.db.models.task import Task
 from tefteri.domain.periods import PeriodType, period_end, period_start
-from tefteri.domain.timeutil import day_bounds, overlaps
+from tefteri.domain.timeutil import day_bounds, due_order, overlaps
 from tefteri.services.goals import GoalService
 from tefteri.services.work_scope import WorkScope
 
@@ -172,6 +172,8 @@ async def _period_view(
                 work=scope.of_container(t.container_id),
             )
         )
+    # The tasks go in the order of their due time, the earliest first.
+    tasks.sort(key=lambda t: due_order(t.due_at, t.title))
     if kind is PeriodType.WEEK:
         categories = await request.app.state.statistics_service.week_categories(
             db, user_id, start, task_rows

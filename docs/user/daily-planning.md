@@ -8,7 +8,9 @@ This page tells you how to use the daily view.
 The daily view has three parts:
 
 - Entries. These are the calendar events of the day.
-- Tasks. These are the tasks that are due on the day or that you put on the day.
+- Tasks. These are the tasks that are due on the day or that you put on the day. They are in the
+  order of their due time, the earliest first. A task with no time is a task for the whole day, and
+  it is at the top. Tasks that are due at the same time go by title.
 - The daily note. This is your note for the day in Trilium Next.
 
 Tefteri does not store these items. They stay in your own apps. Tefteri changes them for you.

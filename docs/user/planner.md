@@ -7,7 +7,8 @@ You can see what you must do and when you have time, on one screen.
 
 ## What the two columns show
 
-The left column is the task list. At the top you find the filters and the search box.
+The left column is the task list. At the top you find the filters and the search box. The tasks
+are in the order of their due date: the earliest first, and tasks with no due date last.
 The right column is the calendar. It shows your calendar entries and your tasks together. By
 default it shows the number of days that fits your screen. Refer to [Show a week, three days or one day](#show-a-week-three-days-or-one-day).
 

@@ -146,9 +146,11 @@ class AgendaWidgetTest {
             listOf(
                 listOf("Standup", "10:00 - 10:30 · Room 4"),
                 listOf("Holiday", "All day"),
-                listOf("☐ Write report", "Due 14:00"),
+                // The tasks go by due time: the all-day task (midnight), 12:00, then 14:00. A task
+                // that is done keeps its place.
                 listOf("☐ Pay rent", "Task · Home"),
                 listOf("✓ Done thing", "Due 12:00 · Home"),
+                listOf("☐ Write report", "Due 14:00"),
             ),
             shown,
         )
@@ -497,5 +499,30 @@ class AgendaWidgetTest {
         val day = AgendaData.dayKey(Calendar.getInstance())
         assertEquals("tefteri://app/?date=$day&add=menu", started.dataString)
         assertEquals(MainActivity::class.java.name, started.component?.className)
+    }
+
+    @Test
+    fun `the tasks are in due order, ties go by title, and a task with no date is last`() {
+        val loaded = AgendaData.parse(
+            """{"entries": [], "tasks": [
+              {"title": "No date", "status": "open", "due_at": null, "all_day": false},
+              {"title": "b same", "status": "open", "due_at": "2026-11-22T12:00:00Z", "all_day": false},
+              {"title": "Late", "status": "done", "due_at": "2026-11-22T18:00:00Z", "all_day": false},
+              {"title": "A same", "status": "open", "due_at": "2026-11-22T12:00:00Z", "all_day": false},
+              {"title": "Early", "status": "open", "due_at": "2026-11-22T06:30:00.250000Z", "all_day": false}]}""",
+        ) as AgendaResult.Loaded
+        assertEquals(listOf("Early", "A same", "b same", "Late", "No date"), loaded.items.map { it.title })
+    }
+
+    @Test
+    fun `an old list from the cache is in due order too`() {
+        val (id, _) = createWidget()
+        body = """{"entries": [], "tasks": [
+          {"title": "Second", "status": "open", "due_at": "2026-11-22T15:00:00Z", "all_day": false},
+          {"title": "First", "status": "open", "due_at": "2026-11-22T09:00:00Z", "all_day": false}]}"""
+        rows(id)
+        status = 503
+        val shown = rows(id)
+        assertEquals(listOf("☐ First", "☐ Second"), shown.map { it[0] })
     }
 }

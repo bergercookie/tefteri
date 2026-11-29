@@ -325,7 +325,8 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                     child: Text('Tasks', style: theme.titleMedium),
                   ),
                   if (v.tasks.isEmpty) const Text('No tasks.'),
-                  for (final t in v.tasks) _taskTile(t),
+                  for (final t in ([...v.tasks]..sort(compareByDue)))
+                    _taskTile(t),
                   const SizedBox(height: 16),
                   Text('Daily note', style: theme.titleMedium),
                   Text(

@@ -49,7 +49,8 @@ your day without you opening tefteri.
 
 - The events of the day come first, in time order. Each event shows its time and its place. The
   color bar at the left is the color of the calendar.
-- The tasks that are due on the day come next. Open tasks are before tasks that you did. An open
+- The tasks that are due on the day come next, in the order of their due time: the earliest
+  first. A task that you did stays in its place. An open
   task has an empty box, and a done task has a check mark and a lighter color. A task shows its
   due time, or "Task" when it has a day but no time. The color bar is the color of the project.
 - The arrow at the left shows the day before. The arrow at the right shows the day after. You can

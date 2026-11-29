@@ -172,29 +172,46 @@ object AgendaData {
             // they all scroll out of view above the next event. The sort keeps the order otherwise.
             items.sortByDescending { it.past }
             val tasks = root.optJSONArray("tasks")
-            val taskItems = mutableListOf<AgendaItem>()
+            // The tasks go in the order of their due time, the earliest first, and a task that is
+            // done stays in its place (it is grayed out). Tasks that are due at the same time go
+            // by title. The server sorts them too; sorting here keeps the order when the list is
+            // an old one from the cache.
+            val dated = mutableListOf<Pair<Long?, AgendaItem>>()
             for (i in 0 until (tasks?.length() ?: 0)) {
                 val t = tasks!!.getJSONObject(i)
-                taskItems.add(
-                    AgendaItem(
+                val due = if (t.isNull("due_at")) null else t.optString("due_at")
+                dated.add(
+                    dueMillis(due) to AgendaItem(
                         id = t.optString("id"),
                         isTask = true,
                         title = t.optString("title"),
-                        time = if (t.optBoolean("all_day") || t.isNull("due_at")) ""
-                        else "Due ${clock(t.optString("due_at"))}",
+                        time = if (t.optBoolean("all_day") || due == null) ""
+                        else "Due ${clock(due)}",
                         detail = if (t.isNull("project")) "" else t.optString("project"),
                         color = color(if (t.isNull("project_color")) "" else t.optString("project_color")),
                         done = t.optString("status") == "done",
                     ),
                 )
             }
-            // Open tasks first, done tasks last.
-            items.addAll(taskItems.sortedBy { it.done })
+            items.addAll(
+                dated.sortedWith(
+                    compareBy<Pair<Long?, AgendaItem>>({ it.first == null }, { it.first ?: 0L })
+                        .thenBy { it.second.title.lowercase(Locale.ROOT) },
+                ).map { it.second },
+            )
             AgendaResult.Loaded(items)
         } catch (e: Exception) {
             AgendaResult.Failed
         }
     }
+
+    /** The moment of a due time such as `2026-11-22T09:00:00Z`, or null when there is none. */
+    fun dueMillis(iso: String?): Long? =
+        try {
+            if (iso == null || iso.length < 19) null else millis(iso)
+        } catch (e: Exception) {
+            null
+        }
 
     /** The time of [endIso] is not after [now]. An end that cannot be read is not over. */
     fun isOver(endIso: String, now: Long): Boolean =

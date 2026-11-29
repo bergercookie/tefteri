@@ -17,6 +17,21 @@ String hhmm(DateTime d) {
       '${l.minute.toString().padLeft(2, '0')}';
 }
 
+/// Orders tasks by due time: the earliest first, a task with no due date last, and tasks that are
+/// due at the same time by title (ignoring case). Use it with `List.sort`.
+int compareByDue(PlanTask a, PlanTask b) {
+  final x = a.dueAt;
+  final y = b.dueAt;
+  if (x == null && y == null) return _byTitle(a, b);
+  if (x == null) return 1;
+  if (y == null) return -1;
+  final c = x.compareTo(y);
+  return c != 0 ? c : _byTitle(a, b);
+}
+
+int _byTitle(PlanTask a, PlanTask b) =>
+    a.title.toLowerCase().compareTo(b.title.toLowerCase());
+
 /// A task from a connected task app.
 @immutable
 class PlanTask {

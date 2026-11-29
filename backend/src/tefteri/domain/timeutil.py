@@ -1,6 +1,6 @@
 """Time helpers: a user's local day as a UTC range (DST aware), overlap tests, all-day handling."""
 
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 
@@ -23,3 +23,15 @@ def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datet
 def all_day_range(start: date, end_exclusive: date, tz_name: str) -> tuple[datetime, datetime]:
     """Return the aware range of an all-day entry covering local days ``[start, end_exclusive)``."""
     return day_bounds(start, tz_name)[0], day_bounds(end_exclusive, tz_name)[0]
+
+
+def due_order(due_at: datetime | None, title: str) -> tuple[bool, datetime, str]:
+    """Sort key for a list of tasks: the earliest due date first, a task with none last.
+
+    Tasks that are due at the same time go by title, ignoring case. A time without a zone is
+    taken as UTC (SQLite drops the zone).
+    """
+    if due_at is None:
+        return (True, datetime.max.replace(tzinfo=UTC), title.casefold())
+    moment = due_at if due_at.tzinfo else due_at.replace(tzinfo=UTC)
+    return (False, moment, title.casefold())

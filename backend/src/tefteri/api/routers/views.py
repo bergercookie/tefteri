@@ -12,7 +12,7 @@ from tefteri.api.schemas import DayView, EntryOut, NoteOut, TaskOut, aware
 from tefteri.db.models.calendar_entry import CalendarEntry
 from tefteri.db.models.note import Note
 from tefteri.db.models.task import Task
-from tefteri.domain.timeutil import day_bounds, overlaps
+from tefteri.domain.timeutil import day_bounds, due_order, overlaps
 from tefteri.services.work_scope import WorkScope
 
 router = APIRouter(prefix="/views", tags=["views"])
@@ -55,6 +55,8 @@ async def day_view(
                 work=scope.of_container(t.container_id),
             )
         )
+    # The tasks go in the order of their due time, the earliest first.
+    tasks.sort(key=lambda t: due_order(t.due_at, t.title))
     note_row = (
         (
             await db.execute(
