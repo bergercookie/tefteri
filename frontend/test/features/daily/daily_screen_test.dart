@@ -213,6 +213,27 @@ void main() {
     expect(find.text('Call Sam'), findsNothing); // field cleared
   });
 
+  testWidgets('a note that holds HTML (Trilium) shows formatted, not as tags',
+      (tester) async {
+    final day = _day()
+      ..['note'] = {
+        'id': 'n1',
+        'connection_id': null,
+        'kind': 'daily',
+        'title': 'Daily',
+        'body':
+            '<h2>Plan</h2><p>call <strong>Sam</strong><br />\nthen lunch</p>'
+                '<ul>\n<li>one</li>\n<li>two</li>\n</ul>',
+        'note_date': '2026-11-01',
+        'sync_state': 'synced',
+      };
+    await _pump(tester, _api({_path: day}));
+    expect(find.textContaining('<p>'), findsNothing);
+    expect(find.textContaining('<strong>'), findsNothing);
+    expect(find.byKey(const Key('note-body')), findsOneWidget);
+    expect(find.text('•'), findsNWidgets(2));
+  });
+
   testWidgets('the + button adds a line to the note of the day shown',
       (tester) async {
     final api = _api({'POST /notes/daily/2026-11-01/append': {}});

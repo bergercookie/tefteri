@@ -68,4 +68,76 @@ void main() {
     (link.recognizer! as TapGestureRecognizer).onTap!();
     expect(opened, [Uri.parse('https://example.com/share/1')]);
   });
+
+  group('the HTML that a note written in Markdown becomes', () {
+    Future<void> pump(WidgetTester tester, String html) =>
+        tester.pumpWidget(ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+                body:
+                    SingleChildScrollView(child: HtmlDescription(html: html))),
+          ),
+        ));
+
+    String plain(WidgetTester tester) => tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.textSpan?.toPlainText() ?? t.data ?? '')
+        .join('|');
+
+    testWidgets('a code block keeps its lines and its spaces', (tester) async {
+      await pump(tester,
+          '<pre><code class="language-python">if x:\n    print(1)\n</code></pre>');
+      expect(find.text('if x:\n    print(1)'), findsOneWidget);
+    });
+
+    testWidgets('inline code, strikethrough and bold have their own style',
+        (tester) async {
+      await pump(tester,
+          '<p><code>run()</code> <s>gone</s> <strong>bold</strong></p>');
+      final root = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((r) => r.text)
+          .whereType<TextSpan>()
+          .firstWhere((s) => s.toPlainText().contains('run()'));
+      final spans = <TextSpan>[];
+      void walk(InlineSpan s) {
+        if (s is TextSpan) {
+          spans.add(s);
+          s.children?.forEach(walk);
+        }
+      }
+
+      walk(root);
+      TextStyle? styleOf(String text) =>
+          spans.firstWhere((s) => s.text == text).style;
+      expect(styleOf('run()')!.fontFamilyFallback, isNotEmpty);
+      expect(styleOf('gone')!.decoration, TextDecoration.lineThrough);
+      expect(styleOf('bold')!.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('line breaks, headings, quotes and numbered lists stay',
+        (tester) async {
+      await pump(
+          tester,
+          '<h2>Plan</h2><p>one<br />\ntwo</p><blockquote>\n<p>said</p>\n</blockquote>'
+          '<ol><li>first</li><li>second</li></ol><hr />');
+      final text = plain(tester);
+      expect(text, contains('Plan'));
+      expect(text, contains('one\ntwo'));
+      expect(text, contains('said'));
+      expect(find.text('1.'), findsOneWidget);
+      expect(find.text('2.'), findsOneWidget);
+      expect(find.byType(Divider), findsOneWidget);
+    });
+
+    testWidgets('a table shows its cells in rows', (tester) async {
+      await pump(tester,
+          '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>');
+      expect(find.byType(Table), findsOneWidget);
+      final text = plain(tester);
+      for (final cell in ['a', 'b', '1', '2']) {
+        expect(text, contains(cell));
+      }
+    });
+  });
 }

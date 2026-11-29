@@ -175,7 +175,7 @@ class _DailyNoteSheetState extends ConsumerState<DailyNoteSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Added at the end. The text that is there stays.',
+                    'Markdown works. It goes to the end of the note.',
                     style: text.bodySmall
                         ?.copyWith(color: scheme.onSurfaceVariant),
                   ),

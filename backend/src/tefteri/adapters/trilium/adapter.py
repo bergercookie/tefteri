@@ -6,6 +6,7 @@ from typing import Any, cast
 import httpx
 
 from tefteri.adapters.http import request
+from tefteri.adapters.trilium.markdown import markdown_to_html
 from tefteri.domain.entities import (
     ConnectionHealth,
     Container,
@@ -28,6 +29,11 @@ def clean_base_url(address: str) -> str:
     if base.endswith("/etapi"):
         base = base[: -len("/etapi")].rstrip("/")
     return base
+
+
+def _is_markdown_note(meta: dict[str, Any]) -> bool:
+    """True for a Markdown note of Trilium: a code note with the Markdown type."""
+    return str(meta.get("mime", "")).lower() in ("text/x-markdown", "text/markdown")
 
 
 def is_system_note(note_id: str) -> bool:
@@ -211,9 +217,22 @@ class TriliumNoteBackend:
         return await self._note(meta, day)
 
     async def append(self, remote_id: str, text: str) -> RemoteNote:
-        """Append ``text`` as a new paragraph at the end of the note."""
-        current = await self.get_note(remote_id)
-        body = f"{current.body}<p>{text}</p>"
+        """Append ``text`` at the end of the note, with its formatting.
+
+        ``text`` is Markdown. A text note of Trilium holds HTML, so the text is converted (see
+        ``markdown_to_html``). A Markdown note of Trilium holds Markdown, so the text goes in as it
+        was typed. What is in the note stays as it is. Text of spaces only adds nothing.
+        """
+        meta = await self._call("GET", f"/notes/{remote_id}")
+        current = await self._note(meta)
+        if not text.strip():
+            return current
+        if _is_markdown_note(meta):
+            separator = "\n\n" if current.body.strip() else ""
+            typed = text.strip("\r\n").rstrip()
+            body = f"{current.body.rstrip()}{separator}{typed}\n"
+        else:
+            body = f"{current.body}{markdown_to_html(text)}"
         await self._call(
             "PUT",
             f"/notes/{remote_id}/content",

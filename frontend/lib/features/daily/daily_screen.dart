@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/calendar_color.dart';
+import '../../core/html_description.dart';
 import '../../core/api_error.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
@@ -278,6 +279,18 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
     );
   }
 
+  /// The daily note. A note that the notes app keeps as formatted text (Trilium keeps HTML) is
+  /// shown formatted: its lists, bold text, code and line breaks stay.
+  Widget _noteBody(String body) {
+    if (body.isEmpty) {
+      return const Text('No note yet. Tap + to add a line.',
+          key: Key('note-body'));
+    }
+    return looksLikeHtml(body)
+        ? HtmlDescription(key: const Key('note-body'), html: body)
+        : Text(body, key: const Key('note-body'));
+  }
+
   Widget _content(DayView v) {
     final theme = Theme.of(context).textTheme;
     final now = _now;
@@ -329,12 +342,7 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                     _taskTile(t),
                   const SizedBox(height: 16),
                   Text('Daily note', style: theme.titleMedium),
-                  Text(
-                    (v.note?.body.isNotEmpty ?? false)
-                        ? v.note!.body
-                        : 'No note yet. Tap + to add a line.',
-                    key: const Key('note-body'),
-                  ),
+                  _noteBody(v.note?.body ?? ''),
                   // Room below, so that the next event can reach the top of the list
                   // also when little is below it.
                   if (scrolls) SizedBox(height: box.maxHeight * 0.8),

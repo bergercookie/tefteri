@@ -100,6 +100,23 @@ A round button with a plus sign is at the bottom right of every screen. On a wid
 
 The Task choice opens the form for a new task. The Calendar event choice opens the form for a new event. The keys for these are N and Shift+N. Press A to open the menu from the keyboard.
 
+You can write in Markdown, and the formatting stays in your note. Tefteri keeps your line breaks
+too. These work:
+
+| You type | You get |
+| --- | --- |
+| `**bold**` and `*italic*` | **bold** and *italic* |
+| `# Title`, `## Part` | a heading |
+| `- one` and `1. one` | a list |
+| `> text` | a quote |
+| `` `code` `` and a block between ` ``` ` lines | code, with its lines and spaces |
+| `[words](https://example.com)` or a plain address | a link |
+| `~~text~~` | text with a line through it |
+
+Tables, with a header line and a line of dashes, work too. In Trilium Next, a text note keeps the formatting as formatted text. A Markdown note of Trilium
+gets your text as you typed it. HTML that you type is not HTML: it shows as text, so a stray
+`<` does no harm. The daily view also shows the note with its formatting.
+
 The text goes to the note of today. In the daily view, it goes to the day that the view shows. To use another day, choose the date at the top of the sheet.
 
 Press Esc to close the sheet. Your text stays.

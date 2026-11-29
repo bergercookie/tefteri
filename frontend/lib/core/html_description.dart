@@ -28,6 +28,8 @@ const _blockTags = {
   'pre',
   'ul',
   'ol',
+  'table',
+  'hr',
 };
 
 const _safeLinkSchemes = {'http', 'https', 'mailto'};
@@ -67,7 +69,24 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
     final style = theme.textTheme.bodyMedium!;
     final linkColor = theme.colorScheme.primary;
     final fragment = html_parser.parseFragment(widget.html);
+    final blocks = _blocksOf(fragment.nodes, style, linkColor, theme);
 
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < blocks.length; i++) ...[
+          if (i > 0) const SizedBox(height: Space.sm),
+          blocks[i],
+        ],
+      ],
+    );
+  }
+
+  /// The blocks of a list of nodes: a run of text and inline tags is one paragraph, and each block
+  /// tag (a paragraph, a list, a quote, a code block, a table) is a block of its own.
+  List<Widget> _blocksOf(
+      List<dom.Node> nodes, TextStyle style, Color linkColor, ThemeData theme) {
     final blocks = <Widget>[];
     final run = <dom.Node>[];
 
@@ -81,7 +100,7 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
       run.clear();
     }
 
-    for (final node in fragment.nodes) {
+    for (final node in nodes) {
       if (node is dom.Element && _blockTags.contains(node.localName)) {
         flushRun();
         final block = _block(node, style, linkColor, theme);
@@ -91,17 +110,7 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
       }
     }
     flushRun();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < blocks.length; i++) ...[
-          if (i > 0) const SizedBox(height: Space.sm),
-          blocks[i],
-        ],
-      ],
-    );
+    return blocks;
   }
 
   Widget _richText(List<InlineSpan> spans) =>
@@ -138,6 +147,30 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
         ],
       );
     }
+    if (tag == 'hr') return const Divider(height: Space.lg);
+    if (tag == 'pre') return _codeBlock(element, style, theme);
+    if (tag == 'table') return _table(element, style, linkColor, theme);
+    if (tag == 'blockquote') {
+      final inner = _blocksOf(element.nodes, style, linkColor, theme);
+      if (inner.isEmpty) return null;
+      return Container(
+        padding: const EdgeInsets.only(left: Space.md),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: theme.colorScheme.outline, width: 3),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < inner.length; i++) ...[
+              if (i > 0) const SizedBox(height: Space.xs),
+              inner[i],
+            ],
+          ],
+        ),
+      );
+    }
     if ((element.text).trim().isEmpty) return null;
     final blockStyle = tag.startsWith('h')
         ? theme.textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600)
@@ -147,6 +180,64 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
     ]);
   }
 
+  /// A code block: its lines and its spaces stay, in a fixed-width face on a tinted ground.
+  Widget? _codeBlock(dom.Element element, TextStyle style, ThemeData theme) {
+    final code = element.text.replaceAll(RegExp(r'\n+$'), '');
+    if (code.trim().isEmpty) return null;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(Space.sm),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(Corner.sm),
+      ),
+      child: SelectableText(
+        code,
+        style: style.copyWith(fontFamilyFallback: Fonts.mono, fontSize: 13),
+      ),
+    );
+  }
+
+  /// A table: a row of cells for each row, with the heading in bold and a hairline round each cell.
+  Widget? _table(
+      dom.Element element, TextStyle style, Color linkColor, ThemeData theme) {
+    final rows = element.querySelectorAll('tr');
+    if (rows.isEmpty) return null;
+    final width = rows
+        .map((r) => r.children
+            .where((c) => c.localName == 'td' || c.localName == 'th')
+            .length)
+        .fold<int>(0, (a, b) => a > b ? a : b);
+    if (width == 0) return null;
+    return Table(
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      border: TableBorder.all(color: theme.colorScheme.outlineVariant),
+      children: [
+        for (final row in rows)
+          TableRow(children: [
+            for (var i = 0; i < width; i++)
+              Padding(
+                padding: const EdgeInsets.all(Space.xs),
+                child: () {
+                  final cells = row.children
+                      .where((c) => c.localName == 'td' || c.localName == 'th')
+                      .toList();
+                  if (i >= cells.length) return const SizedBox.shrink();
+                  final cell = cells[i];
+                  final cellStyle = cell.localName == 'th'
+                      ? style.copyWith(fontWeight: FontWeight.w600)
+                      : style;
+                  return _richText([
+                    for (final node in cell.nodes)
+                      ..._spans(node, cellStyle, linkColor),
+                  ]);
+                }(),
+              ),
+          ]),
+      ],
+    );
+  }
+
   List<InlineSpan> _spans(
     dom.Node node,
     TextStyle style,
@@ -154,7 +245,16 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
     TapGestureRecognizer? link,
   }) {
     if (node is dom.Text) {
-      final text = node.text.replaceAll(RegExp(r'\s+'), ' ');
+      var text = node.text.replaceAll(RegExp(r'\s+'), ' ');
+      // The line that follows a line break starts at its first letter: the newline after a
+      // `<br>` in the markup is not a space.
+      final siblings = node.parentNode?.nodes ?? const <dom.Node>[];
+      final at = siblings.indexOf(node);
+      if (at > 0 && siblings[at - 1] is dom.Element) {
+        if ((siblings[at - 1] as dom.Element).localName == 'br') {
+          text = text.trimLeft();
+        }
+      }
       if (text.isEmpty) return const [];
       return [TextSpan(text: text, style: style, recognizer: link)];
     }
@@ -173,6 +273,15 @@ class _HtmlDescriptionState extends ConsumerState<HtmlDescription> {
       case 'em':
       case 'i':
         childStyle = style.copyWith(fontStyle: FontStyle.italic);
+        break;
+      case 's':
+      case 'del':
+      case 'strike':
+        childStyle = style.copyWith(decoration: TextDecoration.lineThrough);
+        break;
+      case 'code':
+        childStyle =
+            style.copyWith(fontFamilyFallback: Fonts.mono, fontSize: 13);
         break;
       case 'a':
         final uri = Uri.tryParse(node.attributes['href'] ?? '');

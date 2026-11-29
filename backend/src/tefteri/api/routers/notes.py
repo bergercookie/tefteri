@@ -24,7 +24,15 @@ def _notes(request: Request) -> NoteService:
 class AppendIn(BaseModel):
     """Text to append to a daily note, with an optional task to link."""
 
-    text: str = Field(min_length=1)
+    text: str = Field(
+        min_length=1,
+        description=(
+            "The text to add, as Markdown. Headings, bold and italic, lists, quotes, code, "
+            "links and tables keep their formatting, and a single line break stays a line "
+            "break. Trilium keeps a text note as HTML, so the text is converted. HTML that is "
+            "typed in is shown as text."
+        ),
+    )
     task_id: uuid.UUID | None = None
 
 

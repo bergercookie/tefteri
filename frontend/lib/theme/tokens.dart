@@ -63,4 +63,12 @@ abstract final class Fonts {
 
   /// Face for everything else (IBM Plex Sans).
   static const String ui = 'IBMPlexSans';
+
+  /// Fixed-width faces for code, in the order to try. None is bundled: the system has one.
+  static const List<String> mono = [
+    'monospace',
+    'Menlo',
+    'Consolas',
+    'DejaVu Sans Mono',
+  ];
 }

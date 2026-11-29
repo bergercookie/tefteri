@@ -84,6 +84,56 @@ async def test_daily_note_and_append(backend: TriliumNoteBackend) -> None:
 
 
 @respx.mock
+async def test_append_keeps_the_formatting_of_markdown(backend: TriliumNoteBackend) -> None:
+    respx.get(f"{BASE}/notes/d1").respond(json=meta("d1"))
+    respx.get(f"{BASE}/notes/d1/content").respond(
+        text="<p>earlier</p>", headers={"content-type": "text/html"}
+    )
+    put = respx.put(f"{BASE}/notes/d1/content").respond(204)
+    await backend.append("d1", "## Plan\n\n- call **Sam**\n- send `report`\nsecond line")
+    sent = put.calls[0].request.content.decode()
+    assert sent.startswith("<p>earlier</p><h2>Plan</h2>")
+    assert "<li>call <strong>Sam</strong></li>" in sent
+    assert "<li>send <code>report</code><br />\nsecond line</li>" in sent
+    # It goes in as text: Trilium shows the markup as formatting and not as characters.
+    assert put.calls[0].request.headers["content-type"] == "text/plain"
+
+
+@respx.mock
+async def test_append_does_not_let_typed_html_into_the_note(backend: TriliumNoteBackend) -> None:
+    respx.get(f"{BASE}/notes/d1").respond(json=meta("d1"))
+    respx.get(f"{BASE}/notes/d1/content").respond(text="", headers={"content-type": "text/html"})
+    put = respx.put(f"{BASE}/notes/d1/content").respond(204)
+    await backend.append("d1", "a < b and <script>x()</script>")
+    assert put.calls[0].request.content == b"<p>a &lt; b and &lt;script&gt;x()&lt;/script&gt;</p>"
+
+
+@respx.mock
+async def test_append_of_nothing_changes_nothing(backend: TriliumNoteBackend) -> None:
+    respx.get(f"{BASE}/notes/d1").respond(json=meta("d1"))
+    respx.get(f"{BASE}/notes/d1/content").respond(
+        text="<p>a</p>", headers={"content-type": "text/html"}
+    )
+    put = respx.put(f"{BASE}/notes/d1/content").respond(204)
+    result = await backend.append("d1", "  \n ")
+    assert not put.called and result.body == "<p>a</p>"
+
+
+@respx.mock
+async def test_a_markdown_note_of_trilium_gets_the_markdown_as_typed(
+    backend: TriliumNoteBackend,
+) -> None:
+    note = {**meta("m1"), "type": "code", "mime": "text/x-markdown"}
+    respx.get(f"{BASE}/notes/m1").respond(json=note)
+    respx.get(f"{BASE}/notes/m1/content").respond(
+        text="# Day\n\nfirst\n", headers={"content-type": "text/plain"}
+    )
+    put = respx.put(f"{BASE}/notes/m1/content").respond(204)
+    await backend.append("m1", "- one\n- **two**")
+    assert put.calls[0].request.content == b"# Day\n\nfirst\n\n- one\n- **two**\n"
+
+
+@respx.mock
 async def test_error_mapping(backend: TriliumNoteBackend) -> None:
     respx.get(f"{BASE}/app-info").respond(401)
     assert (await backend.check_connection()).status is ConnectionStatus.NEEDS_ATTENTION

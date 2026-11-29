@@ -311,6 +311,7 @@
             "title": "Task Id"
           },
           "text": {
+            "description": "The text to add, as Markdown. Headings, bold and italic, lists, quotes, code, links and tables keep their formatting, and a single line break stays a line break. Trilium keeps a text note as HTML, so the text is converted. HTML that is typed in is shown as text.",
             "minLength": 1,
             "title": "Text",
             "type": "string"

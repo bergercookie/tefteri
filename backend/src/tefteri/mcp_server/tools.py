@@ -620,10 +620,19 @@ def register(mcp: FastMCP, app: Any) -> None:  # noqa: C901, PLR0915 - one place
     @mcp.tool(annotations=_WRITE)
     async def append_daily_note(
         ctx: Context[Any, Any, Any],
-        text: Annotated[str, Field(min_length=1)],
+        text: Annotated[
+            str,
+            Field(
+                min_length=1,
+                description="Markdown: lists, bold, code and line breaks keep their formatting.",
+            ),
+        ],
         date: Annotated[str | None, Field(description=_DAY)] = None,
     ) -> dict[str, Any]:
-        """Add a line to the daily note of a day. It does not change the text that is there."""
+        """Add text to the daily note of a day. It does not change the text that is there.
+
+        The text is Markdown, and its formatting is kept in the notes app.
+        """
         async with _session(ctx, app) as api:
             day = parse_day(date, api.zone, api.today)
             await api.post(f"/notes/daily/{day.isoformat()}/append", {"text": text})

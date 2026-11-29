@@ -180,7 +180,7 @@ the numbers are made.
 | create_event | Adds an event to a calendar. |
 | update_event | Changes an event. |
 | delete_event | Deletes an event. The assistant asks first. |
-| append_daily_note | Adds a line to the daily note. |
+| append_daily_note | Adds text to the daily note. The text can be Markdown. |
 | get_weekly_review | All the data of a weekly review. |
 | submit_weekly_review | Saves the weekly review. |
 | get_monthly_review | All the data of a monthly review. |
