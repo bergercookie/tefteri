@@ -167,9 +167,10 @@ async def test_no_snapshots_still_lists_goals(env: ProjectsEnv) -> None:
 
 
 async def test_current_year_is_in_progress(env: ProjectsEnv) -> None:
+    rows = await setup_review(env, "Open source")
+    # After the helper: it sets the clock to the real date, and this test expects November.
     env.app.state.clock = lambda: TODAY_AT
     env.app.state.key_result_service._clock = lambda: TODAY_AT
-    rows = await setup_review(env, "Open source")
     await add_key_result(
         env,
         rows,
