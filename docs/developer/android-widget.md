@@ -46,7 +46,7 @@ parameters.
 `AgendaData.fetch` asks the server up to `ATTEMPTS` times with `retryDelayMillis` between the
 asks. An answer that can be read is kept in the `tefteri_agenda_cache` preferences, by day, for
 14 days. When every ask fails, `fetch` returns the kept answer with `staleSince` set, and the
-factory then shows the line `agenda_status` through `AgendaWidgetProvider.showStatus`. Only a day
+factory then shows a first row with the text `agenda_stale`. Only a day
 with no kept answer shows `agenda_failed`. A 401 answer, or no login, clears the cache.
 
 ## Tests
@@ -80,3 +80,19 @@ that says why. A 404 counts as done only when the body has the code `not_found` 
 `POST /tasks/{id}/tomorrow` is in `TaskService.move_to_tomorrow`. It uses the time zone of the
 user, keeps the hour and the minute (also across a change of summer time), keeps a whole-day task
 whole-day, and answers 422 `no_due_date` for a task with no due date.
+
+## The two views and the header
+
+The widget has two views of one day, events and tasks, with a tab for each at the top
+(`agenda_tab_events`, `agenda_tab_tasks`). The tab sets the preference `view_<widget id>` (`events`
+by default) and redraws the widget. The factory reads the same answer for the day and keeps the
+rows of the chosen view (`AgendaItem.isTask`). The scroll to the next event is only for the events
+view of today, and a tab change forgets that the day was scrolled, so that the list scrolls again.
+
+The header is one function, `AgendaWidgetProvider.applyHeader`: the text of the date and the look
+of the two tabs (`setBackgroundResource` and `setTextColor`). A full redraw calls it, and so does
+the partial update of the list scroll (`AgendaScroll.scrollTo`).
+
+Do not update the widget in parts after the data loads (for example to show a status line). The
+date went back to "Today" on a day that was not today, a moment after the list loaded, when the
+note about an old list was an update in parts. A note about an old list is now a row of the list.

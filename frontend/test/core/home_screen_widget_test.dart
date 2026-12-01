@@ -249,10 +249,13 @@ void main() {
           contains('name="widget_muted"'));
     });
 
-    test('it is four cells wide and three cells high', () {
+    test('it is four cells wide and four cells high', () {
       final info = read('res/xml/tefteri_agenda_widget_info.xml');
       expect(info, contains('android:targetCellWidth="4"'));
-      expect(info, contains('android:targetCellHeight="3"'));
+      // The header has two rows (the tabs, and the day), so the widget gets one more cell than
+      // it had, and the list keeps about three rows.
+      expect(info, contains('android:targetCellHeight="4"'));
+      expect(info, contains('android:minHeight="250dp"'));
       // The picker shows this layout; without it the card is blank.
       expect(info,
           contains('android:previewLayout="@layout/tefteri_agenda_preview"'));

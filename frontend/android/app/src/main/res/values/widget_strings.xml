@@ -18,6 +18,12 @@
     <string name="agenda_refresh_description">Refresh the agenda</string>
     <string name="agenda_add_description">Add a note, a task or an event</string>
     <string name="agenda_stale">Offline. Showing the list from %1$s</string>
+    <string name="agenda_tab_events">📅 Events</string>
+    <string name="agenda_tab_tasks">✅ Tasks</string>
+    <string name="agenda_events_description">Show the events of the day</string>
+    <string name="agenda_tasks_description">Show the tasks of the day</string>
+    <string name="agenda_empty_events">No events on this day</string>
+    <string name="agenda_empty_tasks">No tasks due on this day</string>
     <string name="agenda_today">Today</string>
     <string name="agenda_tomorrow">Tomorrow</string>
     <string name="agenda_yesterday">Yesterday</string>

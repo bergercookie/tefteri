@@ -137,7 +137,7 @@ class AgendaWidgetTest {
     }
 
     @Test
-    fun `the day is read with the saved login and shown as events then tasks`() {
+    fun `the day is read with the saved login and the widget starts on its events`() {
         val (id, _) = createWidget()
         val shown = rows(id)
         assertEquals("/api/v1/views/day/${AgendaData.dayKey(Calendar.getInstance())}", requests.last().first)
@@ -146,14 +146,60 @@ class AgendaWidgetTest {
             listOf(
                 listOf("Standup", "10:00 - 10:30 · Room 4"),
                 listOf("Holiday", "All day"),
-                // The tasks go by due time: the all-day task (midnight), 12:00, then 14:00. A task
-                // that is done keeps its place.
+            ),
+            shown,
+        )
+    }
+
+    @Test
+    fun `the tasks view shows the tasks of the day in due order and no events`() {
+        val (id, manager) = createWidget()
+        click(manager, id, R.id.agenda_tab_tasks)
+        assertEquals(
+            listOf(
+                // By due time: the all-day task (midnight), 12:00, then 14:00. A task that is done
+                // keeps its place.
                 listOf("☐ Pay rent", "Task · Home"),
                 listOf("✓ Done thing", "Due 12:00 · Home"),
                 listOf("☐ Write report", "Due 14:00"),
             ),
-            shown,
+            rows(id),
         )
+        click(manager, id, R.id.agenda_tab_events)
+        assertEquals(listOf("Standup", "Holiday"), rows(id).map { it[0] })
+    }
+
+    @Test
+    fun `the tabs have their own view for each widget, and the view stays when the day changes`() {
+        val manager = shadowOf(AppWidgetManager.getInstance(context))
+        val first = manager.createWidget(AgendaWidgetProvider::class.java, R.layout.tefteri_agenda_widget)
+        val second = manager.createWidget(AgendaWidgetProvider::class.java, R.layout.tefteri_agenda_widget)
+        for (id in listOf(first, second)) {
+            AgendaWidgetProvider().onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
+        }
+        assertEquals(AgendaWidgetProvider.VIEW_EVENTS, AgendaWidgetProvider.shownView(context, first))
+        click(manager, second, R.id.agenda_tab_tasks)
+        assertEquals(AgendaWidgetProvider.VIEW_TASKS, AgendaWidgetProvider.shownView(context, second))
+        assertEquals(AgendaWidgetProvider.VIEW_EVENTS, AgendaWidgetProvider.shownView(context, first))
+        click(manager, second, R.id.agenda_next)
+        assertEquals(AgendaWidgetProvider.VIEW_TASKS, AgendaWidgetProvider.shownView(context, second))
+        assertEquals(1, AgendaWidgetProvider.currentOffset(context, second))
+    }
+
+    @Test
+    fun `an empty view says what is missing`() {
+        body = """{"entries": [], "tasks": []}"""
+        val (id, manager) = createWidget()
+        assertEquals(listOf(listOf(context.getString(R.string.agenda_empty_events))), rows(id))
+        click(manager, id, R.id.agenda_tab_tasks)
+        assertEquals(listOf(listOf(context.getString(R.string.agenda_empty_tasks))), rows(id))
+    }
+
+    @Test
+    fun `the two tabs are at the top of the widget with their names`() {
+        val (id, manager) = createWidget()
+        val shown = texts(manager.getViewFor(id))
+        assertTrue(shown.toString(), "\uD83D\uDCC5 Events" in shown && "\u2705 Tasks" in shown)
     }
 
     @Test
@@ -357,14 +403,14 @@ class AgendaWidgetTest {
 
     @Test
     fun `the scroll position puts the anchor at the top of the screen`() {
-        // A widget that is 220 dp high shows (220 - 60) / 52 = 3 rows.
-        assertEquals(3, AgendaScroll.rowsOnScreen(220))
+        // A widget that is 260 dp high shows (260 - 100) / 52 = 3 rows: the header has two rows.
+        assertEquals(3, AgendaScroll.rowsOnScreen(260))
         assertEquals(1, AgendaScroll.rowsOnScreen(80)) // a very small widget still shows a row
         // The anchor is row 5, so the last row of that screen is row 7.
-        assertEquals(7, AgendaScroll.targetPosition(5, 20, 220))
+        assertEquals(7, AgendaScroll.targetPosition(5, 20, 260))
         // Near the end of the list, the last row is the most that the list can show.
-        assertEquals(9, AgendaScroll.targetPosition(8, 10, 220))
-        assertEquals(0, AgendaScroll.targetPosition(0, 1, 220))
+        assertEquals(9, AgendaScroll.targetPosition(8, 10, 260))
+        assertEquals(0, AgendaScroll.targetPosition(0, 1, 260))
     }
 
     @Test
@@ -412,9 +458,6 @@ class AgendaWidgetTest {
         assertEquals(second, AgendaWidgetProvider.widgetIdOf(bare))
     }
 
-    private fun statusLine(manager: ShadowAppWidgetManager, id: Int): TextView =
-        manager.getViewFor(id).findViewById(R.id.agenda_status)
-
     /** Draws the widget again, as the launcher does after an update. */
     private fun redraw(id: Int) =
         AgendaWidgetProvider().onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
@@ -429,30 +472,57 @@ class AgendaWidgetTest {
     }
 
     @Test
-    fun `when the server cannot be reached the last list is shown, marked as old`() {
-        val (id, manager) = createWidget()
+    fun `when the server cannot be reached the last list is shown, with a note row above it`() {
+        val (id, _) = createWidget()
         assertTrue(rows(id).any { it.contains("Standup") }) // a good answer, kept
         status = 503
         val shown = rows(id)
-        // The same rows as before, and not the message that the agenda could not load.
-        assertTrue(shown.toString(), shown.any { it.contains("Standup") })
+        // The same rows as before, and not the message that the agenda could not load. The first
+        // row says that the list is an old one.
+        assertTrue(shown.toString(), shown.first().first().startsWith("Offline. Showing the list from"))
+        assertEquals(listOf("Standup", "Holiday"), shown.drop(1).map { it[0] })
         assertTrue(shown.none { it.contains(context.getString(R.string.agenda_failed)) })
-        redraw(id)
-        val line = statusLine(manager, id)
-        assertEquals(View.VISIBLE, line.visibility)
-        assertTrue(line.text.toString(), line.text.toString().startsWith("Offline. Showing the list from"))
     }
 
     @Test
-    fun `the old-list line goes away when the server answers again`() {
-        val (id, manager) = createWidget()
+    fun `the note row goes away when the server answers again`() {
+        val (id, _) = createWidget()
         rows(id)
         status = 503
-        rows(id)
+        assertTrue(rows(id).first().first().startsWith("Offline."))
         status = 200
+        assertEquals(listOf("Standup", "Holiday"), rows(id).map { it[0] })
+    }
+
+    @Test
+    fun `an old list shows in the tasks view too`() {
+        val (id, manager) = createWidget()
+        click(manager, id, R.id.agenda_tab_tasks)
         rows(id)
-        redraw(id)
-        assertEquals(View.GONE, statusLine(manager, id).visibility)
+        status = 503
+        val shown = rows(id)
+        assertTrue(shown.first().first().startsWith("Offline."))
+        assertEquals(3, shown.size - 1)
+    }
+
+    @Test
+    fun `a partial update of the widget carries the date and the tabs, so that they are never old`() {
+        val (id, manager) = createWidget()
+        click(manager, id, R.id.agenda_next)
+        click(manager, id, R.id.agenda_tab_tasks)
+        fun label(): String = texts(manager.getViewFor(id)).first { it.contains("\n") }
+        assertTrue(label(), label().startsWith("Tomorrow"))
+        // The list asks for a position, and the loading of a day updates the widget. The update
+        // that the list makes must never bring back the date of today.
+        AgendaScroll.scrollTo(context, id, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(label(), label().startsWith("Tomorrow"))
+        rows(id)
+        assertTrue(label(), label().startsWith("Tomorrow"))
+        val header = android.widget.RemoteViews(context.packageName, R.layout.tefteri_agenda_widget)
+        AgendaWidgetProvider.applyHeader(context, header, id)
+        val applied = header.apply(context, FrameLayout(context))
+        assertTrue(texts(applied).any { it.startsWith("Tomorrow") })
     }
 
     @Test
@@ -516,13 +586,15 @@ class AgendaWidgetTest {
 
     @Test
     fun `an old list from the cache is in due order too`() {
-        val (id, _) = createWidget()
+        val (id, manager) = createWidget()
+        click(manager, id, R.id.agenda_tab_tasks)
         body = """{"entries": [], "tasks": [
           {"title": "Second", "status": "open", "due_at": "2026-11-22T15:00:00Z", "all_day": false},
           {"title": "First", "status": "open", "due_at": "2026-11-22T09:00:00Z", "all_day": false}]}"""
         rows(id)
         status = 503
         val shown = rows(id)
-        assertEquals(listOf("☐ First", "☐ Second"), shown.map { it[0] })
+        // A note row first (the list is an old one), then the tasks in due order.
+        assertEquals(listOf("☐ First", "☐ Second"), shown.drop(1).map { it[0] })
     }
 }

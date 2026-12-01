@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4 cells wide and 3 cells high. A launcher cell is about 70 dp: n cells are 70n - 30 dp. -->
+<!-- 4 cells wide and 4 cells high: the two rows of the header take room from the list. A launcher cell is about 70 dp: n cells are 70n - 30 dp. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/agenda_description"
     android:initialLayout="@layout/tefteri_agenda_widget"
     android:previewLayout="@layout/tefteri_agenda_preview"
     android:minWidth="250dp"
-    android:minHeight="180dp"
+    android:minHeight="250dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="110dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
-    android:targetCellHeight="3"
+    android:targetCellHeight="4"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

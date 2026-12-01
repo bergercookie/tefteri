@@ -33,33 +33,41 @@ private class AgendaFactory(
 ) : RemoteViewsService.RemoteViewsFactory {
     private var items: List<AgendaItem> = emptyList()
     private var message: String? = null
+
+    /** A first row that says the list is an old one, because the server could not be reached. */
+    private var staleNote: String? = null
     private var dayKey: String = ""
     private var link: Uri = Uri.parse("tefteri://app/")
 
     override fun onCreate() {}
 
+    private val rowsBefore get() = if (staleNote != null) 1 else 0
+
     /** Runs off the main thread, so the request to the server may block here. */
     override fun onDataSetChanged() {
         val day = AgendaWidgetProvider.shownDay(context, widgetId)
+        val tasks = AgendaWidgetProvider.shownView(context, widgetId) == AgendaWidgetProvider.VIEW_TASKS
         dayKey = AgendaData.dayKey(day)
         link = Uri.parse("tefteri://app/?date=$dayKey")
+        staleNote = null
         when (val result = AgendaData.fetch(context, day)) {
             is AgendaResult.Loaded -> {
-                AgendaWidgetProvider.showStatus(context, widgetId, result.staleSince)
-                items = result.items
-                message = if (items.isEmpty()) context.getString(R.string.agenda_empty) else null
-                // On today, start the list at the next event, with the earlier ones above it.
-                if (AgendaWidgetProvider.currentOffset(context, widgetId) == 0) {
-                    AgendaScroll.request(context, widgetId, items)
+                // The widget has two views of the same day: its events, or its tasks.
+                items = result.items.filter { it.isTask == tasks }
+                message = if (items.isEmpty()) context.getString(if (tasks) R.string.agenda_empty_tasks else R.string.agenda_empty_events) else null
+                result.staleSince?.let {
+                    staleNote = context.getString(R.string.agenda_stale, AgendaWidgetProvider.staleLabel(it))
+                }
+                // On today, start the events at the next one, with the earlier ones above it.
+                if (!tasks && AgendaWidgetProvider.currentOffset(context, widgetId) == 0) {
+                    AgendaScroll.request(context, widgetId, items, rowsBefore)
                 }
             }
             AgendaResult.NotSignedIn -> {
-                AgendaWidgetProvider.showStatus(context, widgetId, null)
                 items = emptyList()
                 message = context.getString(R.string.agenda_sign_in)
             }
             AgendaResult.Failed -> {
-                AgendaWidgetProvider.showStatus(context, widgetId, null)
                 items = emptyList()
                 message = context.getString(R.string.agenda_failed)
             }
@@ -68,11 +76,21 @@ private class AgendaFactory(
 
     override fun onDestroy() {}
 
-    // A message takes the one row of the list when there is nothing else to show.
-    override fun getCount(): Int = if (items.isEmpty() && message != null) 1 else items.size
+    // A message takes a row of the list when there is nothing else to show.
+    override fun getCount(): Int = rowsBefore + if (items.isEmpty() && message != null) 1 else items.size
 
     override fun getViewAt(position: Int): RemoteViews {
         val row = RemoteViews(context.packageName, R.layout.tefteri_agenda_row)
+        val note = staleNote
+        if (note != null && position == 0) {
+            row.setOnClickFillInIntent(R.id.agenda_row, Intent().setData(link))
+            row.setViewVisibility(R.id.agenda_swatch, View.INVISIBLE)
+            row.setViewVisibility(R.id.agenda_time, View.GONE)
+            row.setTextViewText(R.id.agenda_title, note)
+            row.setTextColor(R.id.agenda_title, context.getColor(R.color.widget_muted))
+            return row
+        }
+        val index = position - rowsBefore
         if (items.isEmpty()) {
             row.setOnClickFillInIntent(R.id.agenda_row, Intent().setData(link))
             row.setViewVisibility(R.id.agenda_swatch, View.INVISIBLE)
@@ -80,7 +98,7 @@ private class AgendaFactory(
             row.setTextViewText(R.id.agenda_title, message)
             return row
         }
-        val item = items[position]
+        val item = items[index]
         // A tap opens the task or the event in the app, ready to edit.
         row.setOnClickFillInIntent(R.id.agenda_row, Intent().setData(rowLink(dayKey, item)))
         row.setViewVisibility(R.id.agenda_swatch, View.VISIBLE)

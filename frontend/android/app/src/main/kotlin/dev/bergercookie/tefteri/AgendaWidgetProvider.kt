@@ -25,7 +25,7 @@ class AgendaWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val edit = prefs(context).edit()
-        for (id in ids) edit.remove(shownKey(id)).remove(setOnKey(id)).remove(scrolledKey(id)).remove(staleKey(id))
+        for (id in ids) edit.remove(shownKey(id)).remove(setOnKey(id)).remove(scrolledKey(id)).remove(viewKey(id))
         edit.commit()
     }
 
@@ -37,6 +37,8 @@ class AgendaWidgetProvider : AppWidgetProvider() {
             ACTION_NEXT -> move(context, id, 1)
             ACTION_TODAY -> move(context, id, 0)
             ACTION_REFRESH -> refresh(context, id)
+            ACTION_EVENTS -> switchView(context, id, VIEW_EVENTS)
+            ACTION_TASKS -> switchView(context, id, VIEW_TASKS)
             else -> super.onReceive(context, intent)
         }
     }
@@ -46,6 +48,14 @@ class AgendaWidgetProvider : AppWidgetProvider() {
         val day = if (step == 0) Calendar.getInstance() else shownDay(context, id).apply { add(Calendar.DAY_OF_YEAR, step) }
         show(context, id, day)
         Log.i(TAG, "widget $id shows ${AgendaData.dayKey(day)}")
+        refresh(context, id)
+    }
+
+    /** Shows the events or the tasks of the day. The list scrolls to the next event again. */
+    private fun switchView(context: Context, id: Int, view: String) {
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        prefs(context).edit().putString(viewKey(id), view).remove(scrolledKey(id)).commit()
+        Log.i(TAG, "widget $id shows $view")
         refresh(context, id)
     }
 
@@ -59,12 +69,14 @@ class AgendaWidgetProvider : AppWidgetProvider() {
     private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
         val views = RemoteViews(context.packageName, R.layout.tefteri_agenda_widget)
         val day = shownDay(context, id)
-        views.setTextViewText(R.id.agenda_date, dateLabel(context, currentOffset(context, id), day))
+        applyHeader(context, views, id)
         views.setOnClickPendingIntent(R.id.agenda_previous, action(context, id, ACTION_PREVIOUS))
         views.setOnClickPendingIntent(R.id.agenda_next, action(context, id, ACTION_NEXT))
         // The date goes back to today; today is also the refresh.
         views.setOnClickPendingIntent(R.id.agenda_date, action(context, id, ACTION_TODAY))
         views.setOnClickPendingIntent(R.id.agenda_refresh, action(context, id, ACTION_REFRESH))
+        views.setOnClickPendingIntent(R.id.agenda_tab_events, action(context, id, ACTION_EVENTS))
+        views.setOnClickPendingIntent(R.id.agenda_tab_tasks, action(context, id, ACTION_TASKS))
         // The plus opens the app on the menu with a note, a task and an event, for the shown day.
         views.setOnClickPendingIntent(
             R.id.agenda_add,
@@ -75,7 +87,6 @@ class AgendaWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )
-        applyStatus(context, views, id)
 
         val service = Intent(context, AgendaWidgetService::class.java)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -120,33 +131,39 @@ class AgendaWidgetProvider : AppWidgetProvider() {
         const val ACTION_NEXT = "dev.bergercookie.tefteri.agenda.NEXT"
         const val ACTION_TODAY = "dev.bergercookie.tefteri.agenda.TODAY"
         const val ACTION_REFRESH = "dev.bergercookie.tefteri.agenda.REFRESH"
+        const val ACTION_EVENTS = "dev.bergercookie.tefteri.agenda.EVENTS"
+        const val ACTION_TASKS = "dev.bergercookie.tefteri.agenda.TASKS"
+
+        /** What the list shows: the events of the day, or its tasks. */
+        const val VIEW_EVENTS = "events"
+        const val VIEW_TASKS = "tasks"
         private const val PREFS = "tefteri_agenda_widget"
 
         private const val TAG = "TefteriAgenda"
 
-        private fun staleKey(id: Int) = "stale_$id"
+        private fun viewKey(id: Int) = "view_$id"
+
+        /** The view that the widget shows: the events (until a tab was used) or the tasks. */
+        fun shownView(context: Context, id: Int): String =
+            if (prefs(context).getString(viewKey(id), VIEW_EVENTS) == VIEW_TASKS) VIEW_TASKS else VIEW_EVENTS
+
+        /** The text of the date button: the day that is shown, with its name. */
+        fun dateText(context: Context, id: Int): String =
+            dateLabel(context, currentOffset(context, id), shownDay(context, id))
 
         /**
-         * Shows or hides the line that says the list is an old one. [staleSince] is the time of the
-         * answer that the rows come from, or null when the rows are fresh. It is also kept, so
-         * that a redraw of the widget keeps the line until a new answer comes.
+         * Puts the date and the look of the two tabs into [views]. A full redraw does this, and so
+         * does every partial update of the widget (the scroll of the list): whatever the launcher
+         * does with the pieces of an update, the header is always the one of the day and of the
+         * view that are shown.
          */
-        fun showStatus(context: Context, id: Int, staleSince: Long?) {
-            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-            prefs(context).edit().putLong(staleKey(id), staleSince ?: 0L).commit()
-            val views = RemoteViews(context.packageName, R.layout.tefteri_agenda_widget)
-            applyStatus(context, views, id)
-            AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
-        }
-
-        private fun applyStatus(context: Context, views: RemoteViews, id: Int) {
-            val since = prefs(context).getLong(staleKey(id), 0L)
-            if (since <= 0L) {
-                views.setViewVisibility(R.id.agenda_status, android.view.View.GONE)
-                return
+        fun applyHeader(context: Context, views: RemoteViews, id: Int) {
+            views.setTextViewText(R.id.agenda_date, dateText(context, id))
+            val tasks = shownView(context, id) == VIEW_TASKS
+            for ((tab, on) in listOf(R.id.agenda_tab_events to !tasks, R.id.agenda_tab_tasks to tasks)) {
+                views.setInt(tab, "setBackgroundResource", if (on) R.drawable.widget_tab_selected else R.drawable.widget_button_background)
+                views.setTextColor(tab, context.getColor(if (on) R.color.widget_ink else R.color.widget_muted))
             }
-            views.setViewVisibility(R.id.agenda_status, android.view.View.VISIBLE)
-            views.setTextViewText(R.id.agenda_status, context.getString(R.string.agenda_stale, staleLabel(since)))
         }
 
         /** "14:05" for a time of today, and "21 Nov 14:05" for an earlier day. */

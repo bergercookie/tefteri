@@ -20,8 +20,8 @@ object AgendaScroll {
     /** The height of a row in dp. It is the `minHeight` of the row layout. */
     const val ROW_DP = 52
 
-    /** The header of the widget (the arrows and the date) and the padding around the list, in dp. */
-    private const val CHROME_DP = 60
+    /** The header of the widget (the tabs, the arrows and the date) and the padding around the list, in dp. */
+    private const val CHROME_DP = 100
 
     private const val FIRST_TRY_MILLIS = 900L
     private const val SECOND_TRY_MILLIS = 2500L
@@ -73,12 +73,13 @@ object AgendaScroll {
      * data is loaded, so the request is made twice, a little later each time. The second one does
      * nothing when the list is where it should be.
      */
-    fun request(context: Context, id: Int, items: List<AgendaItem>) {
+    fun request(context: Context, id: Int, items: List<AgendaItem>, rowsBefore: Int = 0) {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
         val anchor = anchorIndex(items)
         if (anchor < 0 || AgendaWidgetProvider.wasScrolled(context, id)) return
         AgendaWidgetProvider.markScrolled(context, id)
-        val target = targetPosition(anchor, items.size, widgetHeightDp(context, id))
+        // A note row above the items (the list is an old one) moves every item down by one.
+        val target = targetPosition(anchor + rowsBefore, items.size + rowsBefore, widgetHeightDp(context, id))
         val handler = Handler(Looper.getMainLooper())
         for (delay in listOf(FIRST_TRY_MILLIS, SECOND_TRY_MILLIS)) {
             handler.postDelayed({ scrollTo(context, id, target) }, delay)
@@ -89,6 +90,8 @@ object AgendaScroll {
     fun scrollTo(context: Context, id: Int, position: Int) {
         val views = RemoteViews(context.packageName, R.layout.tefteri_agenda_widget)
         views.setScrollPosition(R.id.agenda_list, position)
+        // The header goes with the update, so that the date and the tabs are never the old ones.
+        AgendaWidgetProvider.applyHeader(context, views, id)
         AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
     }
 }

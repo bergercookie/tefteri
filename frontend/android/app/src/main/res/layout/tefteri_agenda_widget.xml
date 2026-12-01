@@ -7,6 +7,40 @@
     android:orientation="vertical"
     android:padding="4dp">
 
+    <!-- The two views of the widget: events and tasks. The tab that is on has a tinted pill. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/agenda_tab_events"
+            style="@style/TefteriAgendaTab"
+            android:contentDescription="@string/agenda_events_description"
+            android:text="@string/agenda_tab_events" />
+
+        <TextView
+            android:id="@+id/agenda_tab_tasks"
+            style="@style/TefteriAgendaTab"
+            android:contentDescription="@string/agenda_tasks_description"
+            android:text="@string/agenda_tab_tasks" />
+
+        <ImageView
+            android:id="@+id/agenda_refresh"
+            style="@style/TefteriAgendaArrow"
+            android:contentDescription="@string/agenda_refresh_description"
+            android:src="@drawable/ic_widget_refresh" />
+
+        <ImageView
+            android:id="@+id/agenda_add"
+            style="@style/TefteriAgendaArrow"
+            android:contentDescription="@string/agenda_add_description"
+            android:src="@drawable/ic_widget_add" />
+    </LinearLayout>
+
+    <!-- The day: arrows to the day before and after, and the date, which goes back to today. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
@@ -34,36 +68,11 @@
             android:textStyle="bold" />
 
         <ImageView
-            android:id="@+id/agenda_refresh"
-            style="@style/TefteriAgendaArrow"
-            android:contentDescription="@string/agenda_refresh_description"
-            android:src="@drawable/ic_widget_refresh" />
-
-        <ImageView
             android:id="@+id/agenda_next"
             style="@style/TefteriAgendaArrow"
             android:contentDescription="@string/agenda_next_description"
             android:src="@drawable/ic_widget_arrow_right" />
-
-        <ImageView
-            android:id="@+id/agenda_add"
-            style="@style/TefteriAgendaArrow"
-            android:contentDescription="@string/agenda_add_description"
-            android:src="@drawable/ic_widget_add" />
     </LinearLayout>
-
-    <!-- Shown only when the list is an old one because the server could not be reached. -->
-    <TextView
-        android:id="@+id/agenda_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:textColor="@color/widget_muted"
-        android:textSize="11sp"
-        android:visibility="gone" />
 
     <ListView
         android:id="@+id/agenda_list"
