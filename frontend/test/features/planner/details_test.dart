@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tefteri/features/daily/daily_providers.dart';
 import 'package:tefteri/features/planner/details_dialogs.dart';
 import 'package:tefteri/features/planner/planner_screen.dart';
 
@@ -293,7 +294,8 @@ void main() {
     Future<FakeApi> open(WidgetTester tester,
         {Map<String, Object?> extra = const {},
         DateTime? due,
-        bool allDay = false}) async {
+        bool allDay = false,
+        List<Override> overrides = const []}) async {
       final task = {
         ..._full('t1', 'Write report',
             due: due, description: 'Cover the Q3 numbers.'),
@@ -304,7 +306,7 @@ void main() {
         tasksFor: (_) => [task],
         extra: {'GET /tasks/t1': task, ...extra},
       );
-      await pumpPlanner(tester, api);
+      await pumpPlanner(tester, api, overrides: overrides);
       await tester.tap(find.byKey(const Key('task-t1')));
       await settle(tester);
       return api;
@@ -379,6 +381,225 @@ void main() {
       expect(api.where('PUT /tasks/t1/schedule').single.data,
           {'date': '2026-11-12'});
       expect(api.where('PATCH /tasks/t1'), isEmpty);
+    });
+
+    group('Enter in the title', () {
+      testWidgets('saves the new title and closes the pop-up', (tester) async {
+        final api = await open(tester, extra: {
+          'PATCH /tasks/t1': _full('t1', 'x'),
+        });
+        await tester.enterText(
+            find.byKey(const Key('task-edit-title')), 'Write the report');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        // The title goes with the description, as with the Save button.
+        expect(api.where('PATCH /tasks/t1').single.data, {
+          'title': 'Write the report',
+          'description': 'Cover the Q3 numbers.',
+        });
+        expect(find.byKey(const Key('task-details')), findsNothing);
+      });
+
+      testWidgets(
+          'saves the other changes too: the day, the time and the description',
+          (tester) async {
+        final api =
+            await open(tester, due: DateTime(2026, 11, 4, 15), overrides: [
+          dailyClockProvider.overrideWithValue(() => DateTime(2026, 11, 4, 10)),
+        ], extra: {
+          'PATCH /tasks/t1': _full('t1', 'x'),
+          'PUT /tasks/t1/schedule': dueTask('t1', 'x'),
+        });
+        await tester.enterText(
+            find.byKey(const Key('task-edit-description')), 'New text');
+        await tester.tap(find.byKey(const Key('task-due-tomorrow')));
+        await tester.pump();
+        await tester.enterText(
+            find.byKey(const Key('task-edit-title')), 'Write the report');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        expect(api.where('PATCH /tasks/t1').single.data,
+            {'title': 'Write the report', 'description': 'New text'});
+        expect(api.where('PUT /tasks/t1/schedule').single.data,
+            {'start': DateTime(2026, 11, 5, 14).toUtc().toIso8601String()});
+        expect(find.byKey(const Key('task-details')), findsNothing);
+      });
+
+      testWidgets('with no change it only closes', (tester) async {
+        final api = await open(tester);
+        await tester.tap(find.byKey(const Key('task-edit-title')));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        expect(api.where('PATCH /tasks/t1'), isEmpty);
+        expect(find.byKey(const Key('task-details')), findsNothing);
+      });
+
+      testWidgets('with an empty title it does nothing', (tester) async {
+        final api = await open(tester);
+        await tester.enterText(find.byKey(const Key('task-edit-title')), '   ');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        expect(api.where('PATCH /tasks/t1'), isEmpty);
+        expect(find.byKey(const Key('task-details')), findsOneWidget);
+        expect(find.text('The title is needed.'), findsOneWidget);
+      });
+
+      testWidgets('a refusal keeps the pop-up open with the reason',
+          (tester) async {
+        await open(tester, extra: {
+          'PATCH /tasks/t1': const ApiFailure(
+              502, 'Vikunja did not answer.', 'backend_unavailable'),
+        });
+        await tester.enterText(
+            find.byKey(const Key('task-edit-title')), 'Write the report');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        expect(find.byKey(const Key('task-details')), findsOneWidget);
+        expect(find.text('Vikunja did not answer.'), findsOneWidget);
+      });
+
+      testWidgets('Enter in the description is a new line and saves nothing',
+          (tester) async {
+        final api = await open(tester);
+        await tester.enterText(
+            find.byKey(const Key('task-edit-description')), 'one\ntwo');
+        await tester.pump();
+        expect(find.byKey(const Key('task-details')), findsOneWidget);
+        expect(api.where('PATCH /tasks/t1'), isEmpty);
+      });
+    });
+
+    group('the quick choices for the due date', () {
+      // Wednesday 4 November 2026. Tomorrow is the 5th, and next week starts on Monday the 9th.
+      Override at(DateTime now) =>
+          dailyClockProvider.overrideWithValue(() => now);
+      final wednesday = at(DateTime(2026, 11, 4, 10));
+
+      testWidgets(
+          'use the words and the emoji of the notification and the widget',
+          (tester) async {
+        await open(tester,
+            due: DateTime(2026, 11, 4, 15), overrides: [wednesday]);
+        expect(find.text('\u{1F6AB} No date'), findsOneWidget);
+        expect(find.text('\u{1F4C5} Tomorrow'), findsOneWidget);
+        expect(find.text('\u{1F4C5} Next week'), findsOneWidget);
+      });
+
+      testWidgets('No date is only there when the task has a due date',
+          (tester) async {
+        await open(tester, overrides: [wednesday]);
+        expect(find.byKey(const Key('task-due-clear')), findsNothing);
+        expect(find.byKey(const Key('task-due-tomorrow')), findsOneWidget);
+        expect(find.byKey(const Key('task-due-next-week')), findsOneWidget);
+      });
+
+      testWidgets(
+          'No date clears the day and the time, and Save removes the due date',
+          (tester) async {
+        final api = await open(tester,
+            due: DateTime(2026, 11, 4, 15),
+            overrides: [wednesday],
+            extra: {'DELETE /tasks/t1/schedule': dueTask('t1', 'x')});
+        await tester.tap(find.byKey(const Key('task-due-clear')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-date'), 'No date');
+        // Nothing to clear any more: the choice is gone.
+        expect(find.byKey(const Key('task-due-clear')), findsNothing);
+        await tester.tap(find.byKey(const Key('task-save')));
+        await settle(tester);
+        expect(api.where('DELETE /tasks/t1/schedule'), hasLength(1));
+      });
+
+      testWidgets('Tomorrow moves the day and keeps the time of day',
+          (tester) async {
+        final api = await open(tester,
+            due: DateTime(2026, 11, 4, 15),
+            overrides: [wednesday],
+            extra: {'PUT /tasks/t1/schedule': dueTask('t1', 'x')});
+        await tester.tap(find.byKey(const Key('task-due-tomorrow')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-date'), '2026-11-05');
+        expect(_picker(tester, 'task-edit-time'), '14:00');
+        await tester.tap(find.byKey(const Key('task-save')));
+        await settle(tester);
+        expect(api.where('PUT /tasks/t1/schedule').single.data,
+            {'start': DateTime(2026, 11, 5, 14).toUtc().toIso8601String()});
+      });
+
+      testWidgets('Next week is the Monday after this week', (tester) async {
+        final api = await open(tester,
+            due: DateTime(2026, 11, 4, 15),
+            overrides: [wednesday],
+            extra: {'PUT /tasks/t1/schedule': dueTask('t1', 'x')});
+        await tester.tap(find.byKey(const Key('task-due-next-week')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-date'), '2026-11-09');
+        expect(_picker(tester, 'task-edit-time'), '14:00');
+        await tester.tap(find.byKey(const Key('task-save')));
+        await settle(tester);
+        expect(api.where('PUT /tasks/t1/schedule').single.data,
+            {'start': DateTime(2026, 11, 9, 14).toUtc().toIso8601String()});
+      });
+
+      testWidgets('Next week is a Monday also from a Monday and from a Sunday',
+          (tester) async {
+        // Monday 2 November: next week starts on Monday the 9th, not on the same day.
+        await open(tester,
+            due: DateTime(2026, 11, 2, 15),
+            overrides: [at(DateTime(2026, 11, 2, 8))]);
+        await tester.tap(find.byKey(const Key('task-due-next-week')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-date'), '2026-11-09');
+      });
+
+      testWidgets('Next week from a Sunday is the next day', (tester) async {
+        await open(tester,
+            due: DateTime(2026, 11, 8, 15),
+            overrides: [at(DateTime(2026, 11, 8, 20))]);
+        await tester.tap(find.byKey(const Key('task-due-next-week')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-date'), '2026-11-09');
+      });
+
+      testWidgets('a task for a whole day stays a task for a whole day',
+          (tester) async {
+        final api = await open(tester,
+            due: DateTime(2026, 11, 5),
+            allDay: true,
+            overrides: [wednesday],
+            extra: {'PUT /tasks/t1/schedule': dueTask('t1', 'x')});
+        await tester.tap(find.byKey(const Key('task-due-next-week')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-time'), 'All day');
+        await tester.tap(find.byKey(const Key('task-save')));
+        await settle(tester);
+        expect(api.where('PUT /tasks/t1/schedule').single.data,
+            {'date': '2026-11-09'});
+      });
+
+      testWidgets('a task with no date gets a day and no time', (tester) async {
+        final api = await open(tester,
+            overrides: [wednesday],
+            extra: {'PUT /tasks/t1/schedule': dueTask('t1', 'x')});
+        await tester.tap(find.byKey(const Key('task-due-tomorrow')));
+        await tester.pump();
+        expect(_picker(tester, 'task-edit-date'), '2026-11-05');
+        expect(_picker(tester, 'task-edit-time'), 'All day');
+        await tester.tap(find.byKey(const Key('task-save')));
+        await settle(tester);
+        expect(api.where('PUT /tasks/t1/schedule').single.data,
+            {'date': '2026-11-05'});
+      });
+
+      testWidgets('a choice is not written until Save, and Cancel drops it',
+          (tester) async {
+        final api = await open(tester,
+            due: DateTime(2026, 11, 4, 15), overrides: [wednesday]);
+        await tester.tap(find.byKey(const Key('task-due-tomorrow')));
+        await tester.pump();
+        expect(api.where('PUT /tasks/t1/schedule'), isEmpty);
+        expect(api.where('PATCH /tasks/t1'), isEmpty);
+      });
     });
 
     testWidgets('a time plans a block that starts then', (tester) async {

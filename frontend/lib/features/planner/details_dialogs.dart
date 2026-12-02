@@ -13,6 +13,7 @@ import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../core/reminder_text.dart';
 import '../../theme/theme.dart';
+import '../daily/daily_providers.dart' show dailyClockProvider;
 import '../settings/planner_settings_card.dart' show userSettingsProvider;
 import 'picker_field.dart';
 import 'planner_providers.dart';
@@ -168,6 +169,18 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
   }
 
   /// Writes the edits to the task app: the text first, then the day.
+  /// Enter in the title: saves everything that was changed in the pop-up (the title, the
+  /// description, the day and the time) and closes it. With no change, it only closes. It does
+  /// nothing while the title is empty, or while a save is running.
+  void _submit() {
+    if (_busy || _base == null || _titleCtl.text.trim().isEmpty) return;
+    if (_dirty) {
+      _save();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _save() async {
     final base = _base!;
     final title = _titleCtl.text.trim();
@@ -310,6 +323,62 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
         context: context,
         initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0));
     if (picked != null && mounted) setState(() => _time = picked);
+  }
+
+  DateTime get _today {
+    final now = ref.read(dailyClockProvider)();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// The Monday of the week after this one.
+  DateTime get _nextWeek {
+    final today = _today;
+    return DateTime(today.year, today.month,
+        today.day + (DateTime.monday + 7 - today.weekday));
+  }
+
+  /// Quick choices for the due date. They fill in the fields of the form, and Save writes them,
+  /// like a choice made with the pickers. A time of day that was set stays. The words and the
+  /// emoji are the ones of the buttons of the notification and the widget.
+  Widget _dueOptions() {
+    Widget option(Key key, String label, String tip, VoidCallback onTap) =>
+        Tooltip(
+          message: tip,
+          child: ActionChip(
+            key: key,
+            label: Text(label),
+            visualDensity: VisualDensity.compact,
+            onPressed: _busy ? null : onTap,
+          ),
+        );
+    final tomorrow = DateTime(_today.year, _today.month, _today.day + 1);
+    final nextWeek = _nextWeek;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.sm),
+      child: Wrap(
+        spacing: Space.sm,
+        runSpacing: Space.xs,
+        children: [
+          // Only for a task that has a due date: there is nothing to clear otherwise.
+          if (_date != null)
+            option(const Key('task-due-clear'), '\u{1F6AB} No date',
+                'Remove the due date', () {
+              setState(() {
+                _date = null;
+                _time = null;
+              });
+            }),
+          option(const Key('task-due-tomorrow'), '\u{1F4C5} Tomorrow',
+              'Due tomorrow, ${dateKey(tomorrow)}', () {
+            setState(() => _date = tomorrow);
+          }),
+          option(const Key('task-due-next-week'), '\u{1F4C5} Next week',
+              'Due on Monday of next week, ${dateKey(nextWeek)}', () {
+            setState(() => _date = nextWeek);
+          }),
+        ],
+      ),
+    );
   }
 
   Future<void> _delete() async {
@@ -457,7 +526,8 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
           TextField(
             key: const Key('task-edit-title'),
             controller: _titleCtl,
-            textInputAction: TextInputAction.next,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
             style: text.titleSmall,
             decoration: InputDecoration(
               labelText: 'Title',
@@ -516,6 +586,7 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
               style: text.bodySmall,
             ),
           ),
+          _dueOptions(),
           _reminder(task),
           const SizedBox(height: Space.md),
           if (_showFormatted) ...[

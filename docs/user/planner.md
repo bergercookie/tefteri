@@ -142,6 +142,20 @@ change these fields:
 - The start time. Without a start time, the task is all day. With a start time, the task is a
   block of one hour. The due date in your task app is the end of that hour.
 
+Under the day and the time, the pop-up has three quick choices for the due date. They use the same
+words and emoji as the buttons of a notification and of the widget:
+
+| Choice | What it does |
+| --- | --- |
+| 🚫 No date | Removes the day and the time. It is only there when the task has a due date. |
+| 📅 Tomorrow | Sets the day to tomorrow. |
+| 📅 Next week | Sets the day to the Monday of next week. |
+
+A time that you set stays, so a task for 14:00 is then for 14:00 on the new day. A task that is
+all day stays all day. A task with no date gets the day and no time. Point at a choice to see the
+date. A choice changes the fields only. Choose Save to write it to your task app, or Cancel to
+drop it.
+
 A description that has rich text, such as a link, a list or bold words, shows formatted. Vikunja
 keeps this kind of description as HTML. Tefteri does not show the tags. A link opens in your web
 browser. To change the text, choose Edit the text. The field then shows the text with its tags,
@@ -151,7 +165,9 @@ tags is a plain field from the start.
 The pop-up also shows the status, the time on the calendar and the project.
 
 1. Change the fields.
-2. Choose Save.
+2. Choose Save. When the cursor is in the title, you can press Enter instead: it saves all the
+   changes in the pop-up and closes it. If nothing changed, Enter only closes the pop-up. Enter does
+   nothing while the title is empty. In the description, Enter starts a new line.
 
 Tefteri writes the changes to your task app. Tefteri closes the pop-up when the task app accepts
 them. If the task app does not accept a change, the pop-up stays open and shows the reason. Your
