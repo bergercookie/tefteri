@@ -63,6 +63,9 @@ your day without you opening tefteri.
   For the day before and the day after, it shows "Yesterday" and "Tomorrow". For other days, it
   shows the name of the weekday. Choose the name to go back to today.
 - The refresh button loads the day again.
+- The widget shows the list that it has at once. It then updates the list in the background. A day
+  that it has not loaded yet shows "Loading…" for a moment. The widget also loads the day before
+  and the day after, so the next arrow is fast.
 - The plus button at the right of the tabs opens tefteri on the Add menu. You can add a daily note,
   a task or a calendar event from there.
 

@@ -43,35 +43,50 @@ private class AgendaFactory(
 
     private val rowsBefore get() = if (staleNote != null) 1 else 0
 
-    /** Runs off the main thread, so the request to the server may block here. */
+    /**
+     * Reads the rows of the day and the view that are chosen *now*, from the answer that the phone
+     * kept. It never waits for the network: Android calls this on the lock of the list, and a slow
+     * request would hold every tap of an arrow or a tab until it ended. [AgendaRefresher] asks the
+     * server in the background, and tells the list when there is something new.
+     */
     override fun onDataSetChanged() {
         val day = AgendaWidgetProvider.shownDay(context, widgetId)
         val tasks = AgendaWidgetProvider.shownView(context, widgetId) == AgendaWidgetProvider.VIEW_TASKS
         dayKey = AgendaData.dayKey(day)
         link = Uri.parse("tefteri://app/?date=$dayKey")
         staleNote = null
-        when (val result = AgendaData.fetch(context, day)) {
-            is AgendaResult.Loaded -> {
-                // The widget has two views of the same day: its events, or its tasks.
-                items = result.items.filter { it.isTask == tasks }
-                message = if (items.isEmpty()) context.getString(if (tasks) R.string.agenda_empty_tasks else R.string.agenda_empty_events) else null
-                result.staleSince?.let {
-                    staleNote = context.getString(R.string.agenda_stale, AgendaWidgetProvider.staleLabel(it))
-                }
-                // On today, start the events at the next one, with the earlier ones above it.
-                if (!tasks && AgendaWidgetProvider.currentOffset(context, widgetId) == 0) {
-                    AgendaScroll.request(context, widgetId, items, rowsBefore)
-                }
-            }
-            AgendaResult.NotSignedIn -> {
-                items = emptyList()
-                message = context.getString(R.string.agenda_sign_in)
-            }
-            AgendaResult.Failed -> {
-                items = emptyList()
-                message = context.getString(R.string.agenda_failed)
-            }
+        items = emptyList()
+        if (!AgendaData.signedIn(context)) {
+            message = context.getString(R.string.agenda_sign_in)
+            return
         }
+        if (AgendaRefresher.isRejected()) {
+            // The server did not accept the login. The person may have signed in again since, so
+            // the server is asked again (a refusal is quick), and the note stays until it accepts.
+            message = context.getString(R.string.agenda_sign_in)
+            AgendaRefresher.request(context, dayKey)
+            return
+        }
+        val kept = AgendaData.keptRows(context, dayKey)
+        if (kept != null) {
+            // The widget has two views of the same day: its events, or its tasks.
+            items = kept.items.filter { it.isTask == tasks }
+            message = if (items.isEmpty()) context.getString(if (tasks) R.string.agenda_empty_tasks else R.string.agenda_empty_events) else null
+            // The server could not be reached the last time: the rows are an old list, and say so.
+            if (AgendaRefresher.failedSince(dayKey) != null) {
+                val at = AgendaData.kept(context, dayKey)?.at ?: 0L
+                staleNote = context.getString(R.string.agenda_stale, AgendaWidgetProvider.staleLabel(at))
+            }
+            // On today, start the events at the next one, with the earlier ones above it.
+            if (!tasks && AgendaWidgetProvider.currentOffset(context, widgetId) == 0) {
+                AgendaScroll.request(context, widgetId, items, rowsBefore)
+            }
+        } else {
+            // A day that was never loaded: a note, until the background request answers.
+            message = context.getString(if (AgendaRefresher.failedSince(dayKey) != null) R.string.agenda_failed else R.string.agenda_loading)
+        }
+        // Brings the day up to date (and the days next to it) when it is not current. Never waits.
+        AgendaRefresher.request(context, dayKey)
     }
 
     override fun onDestroy() {}

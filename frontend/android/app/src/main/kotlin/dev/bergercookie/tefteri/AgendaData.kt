@@ -86,37 +86,71 @@ object AgendaData {
             Answer.Failure
         }
 
-    /**
-     * Reads the day from the server. A request that fails (a phone that is asleep, a network that
-     * is not up yet, a server that is slow to wake) is tried again. When every attempt fails, the
-     * last answer for this day is shown, marked as old, and only a day that was never loaded shows
-     * the failure.
-     */
-    fun fetch(context: Context, day: Calendar, now: () -> Long = System::currentTimeMillis): AgendaResult {
+    /** What the server was last asked for a day, and when. */
+    data class Kept(val body: String, val at: Long)
+
+    /** How a request to the server for a day ended. */
+    sealed class RefreshOutcome {
+        /** The server answered. [changed] is false when the answer is the one that was kept. */
+        data class Updated(val changed: Boolean) : RefreshOutcome()
+
+        /** The login is not valid any more. The kept answers are forgotten. */
+        object SignedOut : RefreshOutcome()
+
+        /** Every attempt failed (the network, the server). The kept answer, if any, stays. */
+        object Unreachable : RefreshOutcome()
+    }
+
+    private fun login(context: Context): Pair<String, String>? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val token = prefs.getString("flutter.session_token", null)
         val server = prefs.getString("flutter.server_address", null)
-        if (token.isNullOrEmpty() || server.isNullOrEmpty()) {
+        return if (token.isNullOrEmpty() || server.isNullOrEmpty()) null else token to server
+    }
+
+    /** True when the app saved a login. No request is made. */
+    fun signedIn(context: Context): Boolean = login(context) != null
+
+    /** The last answer for [key], read from the phone. It never asks the server. */
+    fun kept(context: Context, key: String): Kept? {
+        val body = cache(context).getString("body_$key", null) ?: return null
+        return Kept(body, cache(context).getLong("at_$key", 0L))
+    }
+
+    /** The rows of the kept answer for [key], or null when there is none that can be read. */
+    fun keptRows(context: Context, key: String, now: Long = System.currentTimeMillis()): AgendaResult.Loaded? {
+        val kept = kept(context, key) ?: return null
+        return parse(kept.body, now) as? AgendaResult.Loaded
+    }
+
+    /**
+     * Asks the server for the day [key] and keeps the answer. This blocks: a request that fails
+     * (a phone that is asleep, a network that is not up yet, a server that is slow to wake) is
+     * tried again. Call it off the main thread, and never from the list of the widget: the list
+     * shows [kept] and lets [AgendaRefresher] call this in the background.
+     */
+    fun refresh(context: Context, key: String, now: () -> Long = System::currentTimeMillis): RefreshOutcome {
+        val (token, server) = login(context) ?: run {
             clearCache(context)
-            return AgendaResult.NotSignedIn
+            return RefreshOutcome.SignedOut
         }
-        val key = dayKey(day)
         for (attempt in 1..ATTEMPTS) {
             when (val answer = ask(server, token, key)) {
                 is Answer.Body -> {
-                    val result = parse(answer.text, now())
                     // Only an answer that can be read is kept.
-                    if (result is AgendaResult.Loaded) remember(context, key, answer.text, now())
-                    return result
+                    if (parse(answer.text, now()) !is AgendaResult.Loaded) return RefreshOutcome.Unreachable
+                    val before = kept(context, key)?.body
+                    remember(context, key, answer.text, now())
+                    return RefreshOutcome.Updated(changed = before != answer.text)
                 }
                 Answer.Unauthorized -> {
                     clearCache(context)
-                    return AgendaResult.NotSignedIn
+                    return RefreshOutcome.SignedOut
                 }
                 Answer.Failure -> if (attempt < ATTEMPTS && retryDelayMillis > 0) Thread.sleep(retryDelayMillis)
             }
         }
-        return fromCache(context, key, now()) ?: AgendaResult.Failed
+        return RefreshOutcome.Unreachable
     }
 
     private fun cache(context: Context) = context.getSharedPreferences(CACHE, Context.MODE_PRIVATE)
@@ -130,13 +164,6 @@ object AgendaData {
             }
         }
         edit.apply()
-    }
-
-    private fun fromCache(context: Context, key: String, now: Long): AgendaResult? {
-        val body = cache(context).getString("body_$key", null) ?: return null
-        val at = cache(context).getLong("at_$key", 0L)
-        val parsed = parse(body, now) as? AgendaResult.Loaded ?: return null
-        return parsed.copy(staleSince = at)
     }
 
     /** Forgets every kept answer, when the person signs out. */

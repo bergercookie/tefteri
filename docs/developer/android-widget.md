@@ -43,11 +43,31 @@ parts out of the address. Without that step, a second tap on the same row would 
 address and would not open anything. The links of the reminder notifications use the same
 parameters.
 
-`AgendaData.fetch` asks the server up to `ATTEMPTS` times with `retryDelayMillis` between the
+The list never waits for the network. Android runs `onDataSetChanged` under a lock that the
+list shares with drawing, so a slow request there froze every tap of an arrow or a tab.
+`AgendaWidgetService` now reads only the answer that the phone kept (`AgendaData.keptRows`) and
+draws it at once. Then it calls `AgendaRefresher.request` for the shown day.
+
+`AgendaRefresher` asks the server on three background threads. It does these things:
+
+- It skips a day that was loaded in the last 60 seconds, and a day that is already being asked
+  for.
+- It loads the day before and the day after as well, so the next arrow finds its day ready.
+- It leaves a day that failed alone for 15 seconds, so a tap does not start a new round of asks.
+- When an answer changes the list, it tells the widgets that show that day to read the list again.
+- The refresh button asks with `force`, even when the day is fresh.
+
+`AgendaData.refresh` asks the server up to `ATTEMPTS` times with `retryDelayMillis` between the
 asks. An answer that can be read is kept in the `tefteri_agenda_cache` preferences, by day, for
-14 days. When every ask fails, `fetch` returns the kept answer with `staleSince` set, and the
-factory then shows a first row with the text `agenda_stale`. Only a day
-with no kept answer shows `agenda_failed`. A 401 answer, or no login, clears the cache.
+14 days. When every ask fails and a kept answer exists, the factory shows a first row with the
+text `agenda_stale`. A day that was never loaded shows `agenda_loading`, and then
+`agenda_failed` if the asks failed. A 401 answer, or no login, clears the cache.
+
+The tabs only change what is shown of the kept answer, so a switch makes no request. The header
+and the list read the same stored view, so they agree.
+
+The tests in `AgendaWidgetTest.kt` use a slow local server and real threads to check that the
+list answers in well under the delay of the server.
 
 ## Tests
 

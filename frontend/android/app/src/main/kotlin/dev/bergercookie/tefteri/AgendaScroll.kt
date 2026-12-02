@@ -81,8 +81,15 @@ object AgendaScroll {
         // A note row above the items (the list is an old one) moves every item down by one.
         val target = targetPosition(anchor + rowsBefore, items.size + rowsBefore, widgetHeightDp(context, id))
         val handler = Handler(Looper.getMainLooper())
+        val day = AgendaData.dayKey(AgendaWidgetProvider.shownDay(context, id))
         for (delay in listOf(FIRST_TRY_MILLIS, SECOND_TRY_MILLIS)) {
-            handler.postDelayed({ scrollTo(context, id, target) }, delay)
+            handler.postDelayed({
+                // The person may have moved to another day, or to the tasks, in the meantime: the
+                // position is for the events of that day, and would scroll another list.
+                val same = AgendaWidgetProvider.shownView(context, id) == AgendaWidgetProvider.VIEW_EVENTS &&
+                    AgendaData.dayKey(AgendaWidgetProvider.shownDay(context, id)) == day
+                if (same) scrollTo(context, id, target)
+            }, delay)
         }
     }
 

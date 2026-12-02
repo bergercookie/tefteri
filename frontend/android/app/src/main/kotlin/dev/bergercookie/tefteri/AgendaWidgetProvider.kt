@@ -36,7 +36,11 @@ class AgendaWidgetProvider : AppWidgetProvider() {
             ACTION_PREVIOUS -> move(context, id, -1)
             ACTION_NEXT -> move(context, id, 1)
             ACTION_TODAY -> move(context, id, 0)
-            ACTION_REFRESH -> refresh(context, id)
+            ACTION_REFRESH -> {
+                refresh(context, id)
+                // The refresh button asks the server even when the day is current.
+                AgendaRefresher.request(context, AgendaData.dayKey(shownDay(context, id)), force = true)
+            }
             ACTION_EVENTS -> switchView(context, id, VIEW_EVENTS)
             ACTION_TASKS -> switchView(context, id, VIEW_TASKS)
             else -> super.onReceive(context, intent)

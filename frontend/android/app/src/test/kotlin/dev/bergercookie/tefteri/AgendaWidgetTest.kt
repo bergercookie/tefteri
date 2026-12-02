@@ -9,8 +9,10 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
+import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +35,13 @@ class AgendaWidgetTest {
     private var server: ServerSocket? = null
     private val requests = mutableListOf<Pair<String, String?>>()
     private var status = 200
+
+    /** The clock of the widget, in milliseconds. A test moves it to make an answer old. */
+    private var tick = 1_800_000_000_000L
+
+    /** The server waits this long before it answers, like a slow network. */
+    @Volatile
+    private var delayMillis = 0L
 
     /** The server answers 500 to this many requests, then works again. */
     private var failFirst = 0
@@ -58,6 +67,12 @@ class AgendaWidgetTest {
     fun setUp() {
         AgendaData.retryDelayMillis = 0
         AgendaData.clearCache(context)
+        // The requests of the widget run at once and on this thread, and the clock is ours: a test
+        // that is about the threads or the waiting sets them back (see `background`).
+        AgendaRefresher.reset()
+        AgendaRefresher.executor = Executor { it.run() }
+        AgendaRefresher.prefetchDays = 0
+        AgendaRefresher.clock = { tick }
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Athens"))
         val http = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         server = http
@@ -74,6 +89,7 @@ class AgendaWidgetTest {
                             if (line.startsWith("Authorization:", ignoreCase = true)) auth = line.substringAfter(":").trim()
                         }
                         synchronized(requests) { requests.add(path to auth) }
+                        if (delayMillis > 0) Thread.sleep(delayMillis)
                         val failing = synchronized(requests) { if (failFirst > 0) { failFirst--; true } else false }
                         val code = if (failing) 500 else status
                         val bytes = body.toByteArray()
@@ -95,6 +111,10 @@ class AgendaWidgetTest {
     @After
     fun tearDown() {
         server?.close()
+        AgendaRefresher.executor = AgendaRefresher.threads()
+        AgendaRefresher.prefetchDays = 1
+        AgendaRefresher.clock = System::currentTimeMillis
+        AgendaRefresher.reset()
     }
 
     private fun signIn(token: String?, address: String?) {
@@ -115,8 +135,21 @@ class AgendaWidgetTest {
             Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
         )
 
+    /**
+     * What the list shows after the day was loaded. The list shows the answer that the phone kept
+     * and asks the server in the background, so the first call starts the request (here at once)
+     * and the second call, which the widget makes when it is told of the new answer, shows it.
+     * The clock moves on first, so that the kept answer is old and the server is asked.
+     */
     private fun rows(widgetId: Int): List<List<String>> {
+        tick += 120_000
+        return rowsNow(widgetId)
+    }
+
+    /** The same, with no move of the clock: an answer that is current is not asked for again. */
+    private fun rowsNow(widgetId: Int): List<List<String>> {
         val factory = factory(widgetId)
+        factory.onDataSetChanged()
         factory.onDataSetChanged()
         val parent = FrameLayout(context)
         return (0 until factory.count).map { texts(factory.getViewAt(it).apply(context, parent)).filter { t -> t.isNotEmpty() } }
@@ -296,7 +329,12 @@ class AgendaWidgetTest {
         assertEquals(JSONObject("{}").length(), 0)
     }
 
-    private fun open(id: Int) = factory(id).also { it.onDataSetChanged() }
+    /** A factory that has loaded the day: the answer is asked for, and the list reads it. */
+    private fun open(id: Int) = factory(id).also {
+        tick += 120_000
+        it.onDataSetChanged()
+        it.onDataSetChanged()
+    }
 
     @Test
     fun `a chosen day stays when the widget is drawn again and its list is loaded again`() {
@@ -538,6 +576,8 @@ class AgendaWidgetTest {
         rows(id)
         status = 401
         assertEquals(listOf(listOf(context.getString(R.string.agenda_sign_in))), rows(id))
+        // The kept answer is gone from the phone, not only hidden.
+        assertNull(AgendaData.kept(context, AgendaData.dayKey(Calendar.getInstance())))
         status = 503
         assertEquals(listOf(listOf(context.getString(R.string.agenda_failed))), rows(id))
     }
@@ -596,5 +636,191 @@ class AgendaWidgetTest {
         val shown = rows(id)
         // A note row first (the list is an old one), then the tasks in due order.
         assertEquals(listOf("☐ First", "☐ Second"), shown.drop(1).map { it[0] })
+    }
+
+    // --- Speed and the state of the tabs ---
+    // The list of the widget runs on a lock of Android. A request to the server that is made there
+    // holds the lock, and no tap of an arrow or of a tab shows anything until it ends (up to half
+    // a minute on a bad network). These tests use a server that is slow on purpose.
+
+    /** The requests of the widget run on threads, as on a phone. */
+    private fun background() {
+        AgendaRefresher.executor = AgendaRefresher.threads()
+    }
+
+    private fun millis(block: () -> Unit): Long {
+        val start = System.nanoTime()
+        block()
+        return (System.nanoTime() - start) / 1_000_000
+    }
+
+    /** The rows that a factory that has loaded its data shows now. */
+    private fun shownBy(factory: android.widget.RemoteViewsService.RemoteViewsFactory): List<List<String>> {
+        val parent = FrameLayout(context)
+        return (0 until factory.count).map { texts(factory.getViewAt(it).apply(context, parent)).filter { t -> t.isNotEmpty() } }
+    }
+
+    private val taskRows = listOf(
+        listOf("☐ Pay rent", "Task · Home"),
+        listOf("✓ Done thing", "Due 12:00 · Home"),
+        listOf("☐ Write report", "Due 14:00"),
+    )
+
+    @Test
+    fun `a switch between the events and the tasks does not wait for a slow server`() {
+        val (id, manager) = createWidget()
+        rows(id) // the day is loaded and kept
+        background()
+        delayMillis = 1500
+        tick += 120_000 // the kept answer is old, so the server is asked again, in the background
+        click(manager, id, R.id.agenda_tab_tasks)
+        val factory = factory(id)
+        val waited = millis { factory.onDataSetChanged() }
+        assertTrue("the list waited $waited ms for the server", waited < 300)
+        // The list shows the tasks of the tab at once, from the answer that the phone kept.
+        assertEquals(taskRows, shownBy(factory))
+        assertTrue(AgendaRefresher.awaitIdle())
+    }
+
+    @Test
+    fun `a switch between the events and the tasks makes no request when the day is current`() {
+        val (id, manager) = createWidget()
+        rows(id)
+        val before = requests.size
+        click(manager, id, R.id.agenda_tab_tasks)
+        assertEquals(taskRows, rowsNow(id))
+        click(manager, id, R.id.agenda_tab_events)
+        assertEquals(listOf("Standup", "Holiday"), rowsNow(id).map { it[0] })
+        assertEquals("the tabs show the same day: nothing to ask", before, requests.size)
+    }
+
+    @Test
+    fun `an answer that is old is shown at once and brought up to date in the background`() {
+        val (id, _) = createWidget()
+        rows(id)
+        body = body.replace("Standup", "Standup (moved)")
+        background()
+        delayMillis = 600
+        tick += 120_000
+        val factory = factory(id)
+        val waited = millis { factory.onDataSetChanged() }
+        assertTrue("the list waited $waited ms", waited < 300)
+        assertEquals("Standup", shownBy(factory).first()[0]) // the old answer, at once
+        assertTrue(AgendaRefresher.awaitIdle())
+        factory.onDataSetChanged() // what the widget does when it is told of the new answer
+        assertEquals("Standup (moved)", shownBy(factory).first()[0])
+    }
+
+    @Test
+    fun `the days next to the shown day are loaded ahead, so that an arrow finds its day ready`() {
+        val (id, manager) = createWidget()
+        background()
+        AgendaRefresher.prefetchDays = 1
+        tick += 120_000
+        factory(id).onDataSetChanged()
+        assertTrue(AgendaRefresher.awaitIdle())
+        val today = AgendaData.dayKey(Calendar.getInstance())
+        val asked = requests.map { it.first.substringAfterLast("/") }.toSet()
+        assertEquals(setOf(today, AgendaRefresher.shift(today, 1), AgendaRefresher.shift(today, -1)), asked)
+        // The arrow now shows the next day with no wait and no new request.
+        val before = requests.size
+        delayMillis = 1500
+        click(manager, id, R.id.agenda_next)
+        val factory = factory(id)
+        val waited = millis { factory.onDataSetChanged() }
+        assertTrue("the next day took $waited ms", waited < 300)
+        assertEquals(listOf("Standup", "Holiday"), shownBy(factory).map { it[0] })
+        assertTrue(AgendaRefresher.awaitIdle())
+        assertEquals(before + 1, requests.size) // only the day after it is new; today is still fresh
+    }
+
+    @Test
+    fun `a day that was never loaded says so at once and shows its rows when they arrive`() {
+        val (id, manager) = createWidget()
+        rows(id)
+        background()
+        delayMillis = 500
+        click(manager, id, R.id.agenda_next)
+        val factory = factory(id)
+        val waited = millis { factory.onDataSetChanged() }
+        assertTrue("the list waited $waited ms", waited < 300)
+        assertEquals(listOf(listOf(context.getString(R.string.agenda_loading))), shownBy(factory))
+        assertTrue(AgendaRefresher.awaitIdle())
+        factory.onDataSetChanged()
+        assertEquals(listOf("Standup", "Holiday"), shownBy(factory).map { it[0] })
+    }
+
+    @Test
+    fun `a day is not asked for twice at the same time`() {
+        val (id, _) = createWidget()
+        background()
+        delayMillis = 400
+        val factory = factory(id)
+        repeat(5) { factory.onDataSetChanged() } // five taps while the first request runs
+        assertTrue(AgendaRefresher.awaitIdle())
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `a day that could not be reached is not asked for again at each tap`() {
+        val (id, _) = createWidget()
+        status = 503
+        rows(id)
+        val after = requests.size
+        assertEquals(AgendaData.ATTEMPTS, after) // the attempts of one request
+        tick += 5_000
+        repeat(3) { factory(id).onDataSetChanged() }
+        assertEquals("a few seconds after a failure the server is left alone", after, requests.size)
+        tick += 20_000
+        factory(id).onDataSetChanged()
+        assertEquals("later it is tried again", after + AgendaData.ATTEMPTS, requests.size)
+    }
+
+    @Test
+    fun `the refresh button asks the server even when the day is current`() {
+        val (id, manager) = createWidget()
+        rows(id)
+        val before = requests.size
+        click(manager, id, R.id.agenda_refresh)
+        assertEquals(before + 1, requests.size)
+    }
+
+    @Test
+    fun `the tabs and the list stay in step when the tabs are tapped quickly on a slow server`() {
+        val (id, manager) = createWidget()
+        rows(id)
+        background()
+        delayMillis = 300
+        tick += 120_000
+        val expected = mapOf(
+            R.id.agenda_tab_tasks to taskRows.map { it[0] },
+            R.id.agenda_tab_events to listOf("Standup", "Holiday"),
+        )
+        val taps = listOf(
+            R.id.agenda_tab_tasks, R.id.agenda_tab_events, R.id.agenda_tab_tasks,
+            R.id.agenda_tab_events, R.id.agenda_tab_events, R.id.agenda_tab_tasks,
+        )
+        val factory = factory(id)
+        for (tab in taps) {
+            click(manager, id, tab)
+            factory.onDataSetChanged() // the widget asks for the list after each tap
+            // Each tap shows its own list at once: the header and the list say the same.
+            assertEquals(expected[tab], shownBy(factory).map { it[0] })
+            val view = if (tab == R.id.agenda_tab_tasks) AgendaWidgetProvider.VIEW_TASKS else AgendaWidgetProvider.VIEW_EVENTS
+            assertEquals(view, AgendaWidgetProvider.shownView(context, id))
+        }
+        assertTrue(AgendaRefresher.awaitIdle())
+        factory.onDataSetChanged()
+        assertEquals(taskRows.map { it[0] }, shownBy(factory).map { it[0] })
+    }
+
+    @Test
+    fun `after a rejected login and a new sign-in the widget shows the day again`() {
+        val (id, _) = createWidget()
+        status = 401
+        assertEquals(listOf(listOf(context.getString(R.string.agenda_sign_in))), rows(id))
+        status = 200
+        signIn("token-2", "http://127.0.0.1:${server!!.localPort}")
+        assertEquals(listOf("Standup", "Holiday"), rows(id).map { it[0] })
     }
 }

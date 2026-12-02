@@ -22,6 +22,7 @@
     <string name="agenda_tab_tasks">✅ Tasks</string>
     <string name="agenda_events_description">Show the events of the day</string>
     <string name="agenda_tasks_description">Show the tasks of the day</string>
+    <string name="agenda_loading">Loading…</string>
     <string name="agenda_empty_events">No events on this day</string>
     <string name="agenda_empty_tasks">No tasks due on this day</string>
     <string name="agenda_today">Today</string>
