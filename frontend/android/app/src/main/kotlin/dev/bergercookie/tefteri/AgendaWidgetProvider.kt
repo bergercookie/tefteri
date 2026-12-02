@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.RemoteViews
 import java.text.SimpleDateFormat
@@ -68,6 +70,12 @@ class AgendaWidgetProvider : AppWidgetProvider() {
         val manager = AppWidgetManager.getInstance(context)
         draw(context, manager, id)
         manager.notifyAppWidgetViewDataChanged(id, R.id.agenda_list)
+        // The launcher may apply the full update late, or drop it while it is busy with the list
+        // that was just told to change. The date and the tabs must not stay behind, so they are
+        // sent again: now, and a little later (see pushHeader).
+        pushHeader(context, id)
+        val handler = Handler(Looper.getMainLooper())
+        for (delay in HEADER_RETRY_MILLIS) handler.postDelayed({ pushHeader(context, id) }, delay)
     }
 
     private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
@@ -144,6 +152,27 @@ class AgendaWidgetProvider : AppWidgetProvider() {
         private const val PREFS = "tefteri_agenda_widget"
 
         private const val TAG = "TefteriAgenda"
+
+        /** When the header is sent again after a change, in ms. Each send is the current state. */
+        private val HEADER_RETRY_MILLIS = longArrayOf(300L, 1500L)
+
+        /**
+         * Sends only the date and the tabs, as a partial update. It reads the state when it runs,
+         * so it is safe to send at any time and any number of times: it can never bring back an
+         * old date. It does not touch the list or its scroll position.
+         */
+        fun pushHeader(context: Context, id: Int) {
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+            val views = RemoteViews(context.packageName, R.layout.tefteri_agenda_widget)
+            applyHeader(context, views, id)
+            headerSender(context, id, views)
+        }
+
+        /** Delivers a partial update. A test replaces it, to see what the launcher would get. */
+        @Volatile
+        internal var headerSender: (Context, Int, RemoteViews) -> Unit = { c, i, v ->
+            AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(i, v)
+        }
 
         private fun viewKey(id: Int) = "view_$id"
 

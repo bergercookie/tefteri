@@ -140,6 +140,9 @@ object AgendaRefresher {
         for (id in manager.getAppWidgetIds(ComponentName(app, AgendaWidgetProvider::class.java))) {
             if (key == null || AgendaData.dayKey(AgendaWidgetProvider.shownDay(app, id)) == key) {
                 manager.notifyAppWidgetViewDataChanged(id, R.id.agenda_list)
+                // The list changed, so the header is sent too: a header that a launcher lost
+                // is then put right by the next answer of the server.
+                AgendaWidgetProvider.pushHeader(app, id)
             }
         }
     }

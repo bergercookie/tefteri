@@ -63,6 +63,11 @@ asks. An answer that can be read is kept in the `tefteri_agenda_cache` preferenc
 text `agenda_stale`. A day that was never loaded shows `agenda_loading`, and then
 `agenda_failed` if the asks failed. A 401 answer, or no login, clears the cache.
 
+The launcher may apply the full update of the widget late, or drop it. So `pushHeader` sends the
+date and the tabs again as a partial update: after each tap, 300 ms and 1.5 s later, and each time
+the list is told to change. Each send reads the stored state when it runs, so it never brings back
+an old date.
+
 The tabs only change what is shown of the kept answer, so a switch makes no request. The header
 and the list read the same stored view, so they agree.
 

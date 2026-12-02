@@ -823,4 +823,76 @@ class AgendaWidgetTest {
         signIn("token-2", "http://127.0.0.1:${server!!.localPort}")
         assertEquals(listOf("Standup", "Holiday"), rows(id).map { it[0] })
     }
+
+    // --- The date and the tabs must follow the day and the view ---
+
+    private fun label(manager: ShadowAppWidgetManager, id: Int): String =
+        texts(manager.getViewFor(id)).first { it.contains("\n") }
+
+    /** The header updates that the launcher would receive, applied to a view that shows the old date. */
+    private fun headerAfter(sent: List<android.widget.RemoteViews>): String {
+        val view = android.widget.RemoteViews(context.packageName, R.layout.tefteri_agenda_widget)
+            .apply { setTextViewText(R.id.agenda_date, "Today\n1 Jan") }
+            .apply(context, FrameLayout(context))
+        sent.forEach { it.reapply(context, view) }
+        return texts(view).first { it.contains("\n") }
+    }
+
+    private fun recordHeaders(): MutableList<android.widget.RemoteViews> {
+        val sent = mutableListOf<android.widget.RemoteViews>()
+        AgendaWidgetProvider.headerSender = { _, _, views -> synchronized(sent) { sent.add(views) } }
+        return sent
+    }
+
+    @Test
+    fun `the header is sent again a moment after a tap, in case the launcher lost the first`() {
+        val (id, manager) = createWidget()
+        val sent = recordHeaders()
+        try {
+            click(manager, id, R.id.agenda_next)
+            assertTrue("sent at once", sent.isNotEmpty())
+            val atOnce = sent.size
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+            assertTrue("sent again later", sent.size > atOnce)
+            // Each of them says the day that is shown, so that none can bring back an old date.
+            for (one in sent) assertTrue(headerAfter(listOf(one)).startsWith("Tomorrow"))
+        } finally {
+            AgendaWidgetProvider.headerSender = { c, i, v -> AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(i, v) }
+        }
+    }
+
+    @Test
+    fun `a header that the launcher lost is put right when the answer of the server arrives`() {
+        val (id, manager) = createWidget()
+        rows(id)
+        click(manager, id, R.id.agenda_next)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        val sent = recordHeaders()
+        try {
+            body = body.replace("Standup", "Standup (moved)")
+            rows(id) // the answer for the shown day arrives and the list is told to change
+            assertTrue(sent.isNotEmpty())
+            assertTrue(headerAfter(sent).startsWith("Tomorrow"))
+        } finally {
+            AgendaWidgetProvider.headerSender = { c, i, v -> AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(i, v) }
+        }
+    }
+
+    @Test
+    fun `the tabs show the view of the list after each tap`() {
+        val (id, manager) = createWidget()
+        for (tab in listOf(R.id.agenda_tab_tasks, R.id.agenda_tab_events, R.id.agenda_tab_tasks)) {
+            click(manager, id, tab)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+            val tasks = tab == R.id.agenda_tab_tasks
+            val view = if (tasks) AgendaWidgetProvider.VIEW_TASKS else AgendaWidgetProvider.VIEW_EVENTS
+            assertEquals(view, AgendaWidgetProvider.shownView(context, id))
+            val selected = manager.getViewFor(id).findViewById<TextView>(tab)
+            val other = manager.getViewFor(id).findViewById<TextView>(
+                if (tasks) R.id.agenda_tab_events else R.id.agenda_tab_tasks,
+            )
+            assertEquals(context.getColor(R.color.widget_ink), selected.currentTextColor)
+            assertEquals(context.getColor(R.color.widget_muted), other.currentTextColor)
+        }
+    }
 }
