@@ -28,6 +28,12 @@
             android:text="@string/agenda_tab_tasks" />
 
         <ImageView
+            android:id="@+id/agenda_today"
+            style="@style/TefteriAgendaArrow"
+            android:contentDescription="@string/agenda_today_description"
+            android:src="@drawable/ic_widget_today" />
+
+        <ImageView
             android:id="@+id/agenda_refresh"
             style="@style/TefteriAgendaArrow"
             android:contentDescription="@string/agenda_refresh_description"

@@ -895,4 +895,24 @@ class AgendaWidgetTest {
             assertEquals(context.getColor(R.color.widget_muted), other.currentTextColor)
         }
     }
+
+    @Test
+    fun `the today button goes back to today from any day and view`() {
+        val (id, manager) = createWidget()
+        click(manager, id, R.id.agenda_next)
+        click(manager, id, R.id.agenda_next)
+        click(manager, id, R.id.agenda_tab_tasks)
+        assertEquals(2, AgendaWidgetProvider.currentOffset(context, id))
+        click(manager, id, R.id.agenda_today)
+        assertEquals(0, AgendaWidgetProvider.currentOffset(context, id))
+        assertTrue(texts(manager.getViewFor(id)).any { it.startsWith("Today") })
+        // The view that was chosen stays; only the day changes.
+        assertEquals(AgendaWidgetProvider.VIEW_TASKS, AgendaWidgetProvider.shownView(context, id))
+        assertEquals(taskRows, rows(id))
+        // The arrows work again from today, and the date button still goes back too.
+        click(manager, id, R.id.agenda_previous)
+        assertEquals(-1, AgendaWidgetProvider.currentOffset(context, id))
+        click(manager, id, R.id.agenda_date)
+        assertEquals(0, AgendaWidgetProvider.currentOffset(context, id))
+    }
 }

@@ -84,8 +84,10 @@ class AgendaWidgetProvider : AppWidgetProvider() {
         applyHeader(context, views, id)
         views.setOnClickPendingIntent(R.id.agenda_previous, action(context, id, ACTION_PREVIOUS))
         views.setOnClickPendingIntent(R.id.agenda_next, action(context, id, ACTION_NEXT))
-        // The date goes back to today; today is also the refresh.
+        // The date goes back to today.
         views.setOnClickPendingIntent(R.id.agenda_date, action(context, id, ACTION_TODAY))
+        // The calendar button in the top row does the same, and is easier to find.
+        views.setOnClickPendingIntent(R.id.agenda_today, action(context, id, ACTION_TODAY))
         views.setOnClickPendingIntent(R.id.agenda_refresh, action(context, id, ACTION_REFRESH))
         views.setOnClickPendingIntent(R.id.agenda_tab_events, action(context, id, ACTION_EVENTS))
         views.setOnClickPendingIntent(R.id.agenda_tab_tasks, action(context, id, ACTION_TASKS))

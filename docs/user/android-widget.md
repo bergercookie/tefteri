@@ -61,7 +61,7 @@ your day without you opening tefteri.
   go from one day to the next as many times as you want. Both views follow the day.
 - The name between the arrows shows the day that you look at, for example "Today" and "22 Nov".
   For the day before and the day after, it shows "Yesterday" and "Tomorrow". For other days, it
-  shows the name of the weekday. Choose the name to go back to today.
+  shows the name of the weekday. Choose the name, or the calendar button in the top row, to go back to today.
 - The refresh button loads the day again.
 - The widget shows the list that it has at once. It then updates the list in the background. A day
   that it has not loaded yet shows "Loading…" for a moment. The widget also loads the day before
