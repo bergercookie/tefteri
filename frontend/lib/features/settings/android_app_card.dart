@@ -12,9 +12,9 @@ import '../../core/open_url.dart';
 import '../../theme/theme.dart';
 import 'android_app.dart';
 
-/// Shows a link and a QR code that add the Android app to Obtainium, pinned
-/// to the release of the version that the server runs. Scan the code with the
-/// phone, or open the link on it; after a server update, use the new link.
+/// Shows a link and a QR code that add the Android app to Obtainium. The link
+/// points at a page of this server, so it stays the same after a server
+/// update. Scan the code with the phone, or open the link on it, one time.
 class AndroidAppCard extends ConsumerWidget {
   /// Creates the card.
   const AndroidAppCard({super.key});
@@ -35,10 +35,10 @@ class AndroidAppCard extends ConsumerWidget {
             Text('Android app', style: text.titleMedium),
             const SizedBox(height: Space.xs),
             Text(
-              'Obtainium installs the Android app from the GitHub release of '
-              'the version that this server runs, and updates it when you '
-              'follow a server update with the new link. Open the link on '
-              'the phone, or scan the code with it.',
+              'Obtainium installs the Android app of the version that this '
+              'server runs. Add it one time: open the link on the phone, or '
+              'scan the code with it. When the server is updated, Obtainium '
+              'offers the matching app update with no new link.',
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: Space.md),

@@ -30,17 +30,17 @@ To keep the Android app in step with the server, use [Obtainium](https://obtaini
 
 1. Open Settings in the web client or the Linux client, and find the card Android app.
 2. Scan the QR code with your phone, or open the link on your phone. Obtainium adds Tefteri and
-   installs the release of the version that the server runs.
-3. After the server is updated, use the new link or code from the same card. The link is for one
-   version, so the app never gets ahead of the server.
+   installs the version that the server runs.
+3. Do this one time. The link points at a page of your server. After the server is updated, the page
+   names the new app, and Obtainium offers the update. You do not need a new link.
 
 The card has no link when the server is not a published release (for example a development build).
 
-If Obtainium says "Could not find a suitable release", the link comes from an older version of the
-server. That link only works while the server runs the newest release. Update the server, and add
-the app again with the new link or code. You can also open Tefteri in Obtainium and turn on
-"Fallback to older releases". Obtainium then looks through the recent releases and installs the one
-of your server, even when it is not the newest.
+Obtainium must be able to open the address of your server. Ask your administrator to set
+`TEFTERI_PUBLIC_URL` to the address that your phone uses. The page does not need a login.
+
+If you added Tefteri to Obtainium with an older link, remove it from Obtainium and add it again
+with the link from the card. The older link names one version and never updates.
 
 In a web browser, open the address that your administrator gives you.
 

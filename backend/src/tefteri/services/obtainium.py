@@ -2,9 +2,12 @@
 
 Obtainium is an Android app that installs and updates apps from their GitHub
 releases. A link of the form ``obtainium://app/<json>`` adds an app to it. The
-link made here is pinned to the release of the version that the server runs, so
-the app and the server stay in step: after the server is updated, the new link
-(shown in Settings) points at the new release.
+link made here points Obtainium at a page of this server, not at GitHub. The page always
+names the APK of the version that the server runs now. Obtainium keeps the link, so the link is
+the same after a server update, and the app follows the server.
+
+A nightly build has no such page. Its link is pinned to its release title, so after an update
+a new link is needed.
 """
 
 import json
@@ -53,8 +56,54 @@ def release_for(version: str, repo: str) -> AppRelease | None:
     return None
 
 
+DOWNLOAD_PATH = "/api/v1/android-app/download"
+"""The public page of this server that links to the APK of the running version."""
+
+
+def apk_url(release: AppRelease, repo: str) -> str | None:
+    """The address of the APK in the GitHub release of a stable version, else ``None``."""
+    if release.prerelease:
+        return None
+    return f"https://github.com/{repo}/releases/download/v{release.version}/tefteri-{release.version}.apk"
+
+
+def download_page(release: AppRelease, repo: str) -> str | None:
+    """The HTML page that Obtainium reads: one link to the APK of ``release``."""
+    url = apk_url(release, repo)
+    if url is None:
+        return None
+    name = url.rsplit("/", 1)[1]
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tefteri</title></head>'
+        f'<body><h1>Tefteri {release.version}</h1><a href="{url}">{name}</a></body></html>'
+    )
+
+
+def server_link(base_url: str) -> str:
+    """Build the ``obtainium://`` link that adds the app from this server's own page.
+
+    The link does not name a version, so it keeps working after a server update.
+    """
+    settings = {
+        "apkFilterRegEx": r"\.apk$",
+        "versionExtractionRegEx": r"tefteri-(\d+\.\d+\.\d+)\.apk",
+        "matchGroupToUse": "$1",
+        "autoApkFilterByArch": True,
+        "trackOnly": False,
+    }
+    app = {
+        "id": APP_ID,
+        "url": base_url.rstrip("/") + DOWNLOAD_PATH,
+        "author": "tefteri",
+        "name": "Tefteri",
+        "preferredApkIndex": 0,
+        "additionalSettings": json.dumps(settings, separators=(",", ":")),
+    }
+    return "obtainium://app/" + quote(json.dumps(app, separators=(",", ":")), safe="")
+
+
 def obtainium_link(release: AppRelease, repo: str) -> str:
-    """Build the ``obtainium://`` link that adds the app, pinned to ``release``."""
+    """Build the ``obtainium://`` link of a nightly build, pinned to ``release``."""
     owner = repo.split("/")[0]
     settings = {
         "includePrereleases": release.prerelease,

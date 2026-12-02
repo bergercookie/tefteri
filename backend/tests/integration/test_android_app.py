@@ -6,7 +6,14 @@ from urllib.parse import unquote
 
 from httpx import AsyncClient
 
-from tefteri.services.obtainium import obtainium_link, qr_rows, release_for
+from tefteri.services.obtainium import (
+    DOWNLOAD_PATH,
+    download_page,
+    obtainium_link,
+    qr_rows,
+    release_for,
+    server_link,
+)
 from tests.conftest import V1
 
 REPO = "bergercookie/tefteri"
@@ -117,3 +124,60 @@ async def test_the_endpoint_says_so_when_the_server_is_not_a_release(api: AsyncC
 async def test_the_endpoint_needs_a_login(api: AsyncClient) -> None:
     anon = AsyncClient(transport=api._transport, base_url="http://test")  # noqa: SLF001
     assert (await anon.get(f"{V1}/me/android-app")).status_code == 401
+
+
+def test_the_server_link_names_no_version() -> None:
+    old = _payload(server_link("https://tefteri.example"))
+    assert old["url"] == "https://tefteri.example" + DOWNLOAD_PATH
+    # The same address is built for every server version: a server update changes nothing in it.
+    assert server_link("https://tefteri.example/") == server_link("https://tefteri.example")
+    settings = json.loads(str(old["additionalSettings"]))
+    assert "filterReleaseTitlesByRegEx" not in settings
+
+
+def test_the_page_names_the_apk_of_the_running_version() -> None:
+    import re
+
+    for running in ("1.5.0", "1.5.1"):
+        release = release_for(running, REPO)
+        assert release is not None
+        page = download_page(release, REPO)
+        assert page is not None
+        assert (
+            f'href="https://github.com/{REPO}/releases/download/v{running}/tefteri-{running}.apk"'
+            in page
+        )
+        # What Obtainium reads from the link: the version that it compares with the installed one.
+        regex = json.loads(str(_payload(server_link("https://x"))["additionalSettings"]))
+        match = re.search(regex["versionExtractionRegEx"], page)
+        assert match is not None and match.group(1) == running
+
+
+def test_a_nightly_build_has_no_page() -> None:
+    release = release_for("1.4.0.post3+a1b2c3d", REPO)
+    assert release is not None and download_page(release, REPO) is None
+
+
+async def test_the_page_is_public_and_follows_the_server_version(api: AsyncClient) -> None:
+    anon = AsyncClient(transport=api._transport, base_url="http://test")  # noqa: SLF001
+    bodies = []
+    for running in ("1.5.0", "1.5.1"):
+        with patch("tefteri.api.routers.android_app.version", return_value=running):
+            response = await anon.get(f"{V1}/android-app/download")
+        assert response.status_code == 200
+        bodies.append(response.text)
+    assert "tefteri-1.5.0.apk" in bodies[0] and "tefteri-1.5.1.apk" in bodies[1]
+
+
+async def test_the_link_stays_the_same_when_the_server_updates(api: AsyncClient) -> None:
+    links = []
+    for running in ("1.5.0", "1.5.1"):
+        with patch("tefteri.api.routers.android_app.version", return_value=running):
+            links.append((await api.get(f"{V1}/me/android-app")).json()["obtainium_link"])
+    assert links[0] == links[1]
+    assert str(_payload(links[0])["url"]).endswith(DOWNLOAD_PATH)
+
+
+async def test_the_page_says_so_when_the_server_is_not_a_release(api: AsyncClient) -> None:
+    with patch("tefteri.api.routers.android_app.version", return_value="0.1.0.dev1"):
+        assert (await api.get(f"{V1}/android-app/download")).status_code == 404

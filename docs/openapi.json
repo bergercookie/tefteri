@@ -9876,6 +9876,28 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/android-app/download": {
+      "get": {
+        "description": "A page with one link to the APK of the version that this server runs now.\n\nIt is public, because Obtainium sends no login. Obtainium keeps the address of this page, so\nthe address stays the same after a server update while the link on the page changes.",
+        "operationId": "android_app_download_api_v1_android_app_download_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Android App Download",
+        "tags": [
+          "android-app"
+        ]
+      }
+    },
     "/api/v1/annual-review/{year}": {
       "get": {
         "description": "Return the review of one year. It opens in every state of the data.",
