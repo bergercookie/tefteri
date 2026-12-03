@@ -28,7 +28,7 @@ COPY frontend/build/web ./web
 ENV PATH=/app/.venv/bin:$PATH \
     TEFTERI_DATABASE_URL=sqlite+aiosqlite:////data/tefteri.db \
     TEFTERI_WEB_DIR=/app/web
-USER tefteri
+USER 10001
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s \
