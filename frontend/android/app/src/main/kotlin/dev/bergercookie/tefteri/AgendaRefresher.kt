@@ -3,6 +3,8 @@ package dev.bergercookie.tefteri
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -56,6 +58,18 @@ object AgendaRefresher {
     @Volatile
     private var rejected = false
 
+    /** How many attempts in a row failed for a day: the wait before the next one grows with it. */
+    private val misses = ConcurrentHashMap<String, Int>()
+
+    /** Bumped by [reset], so that a retry that was planned before it does nothing. */
+    @Volatile
+    private var generation = 0
+
+    /** The wait before attempt number [misses] + 1: 15 s, 30 s, 60 s, up to 5 minutes. */
+    fun retryDelay(misses: Int): Long = (RETRY_AFTER_MILLIS shl (misses - 1).coerceIn(0, 5)).coerceAtMost(MAX_RETRY_MILLIS)
+
+    private const val MAX_RETRY_MILLIS = 5 * 60_000L
+
     /** The time of the last failed attempt for [key], or null when the last attempt worked. */
     fun failedSince(key: String): Long? = failed[key]
 
@@ -65,6 +79,8 @@ object AgendaRefresher {
     /** Forgets what was learned about the server: after a sign-out, or in a test. */
     fun reset() {
         failed.clear()
+        misses.clear()
+        generation++
         rejected = false
         synchronized(lock) { inflight.clear(); pending = 0 }
     }
@@ -75,7 +91,13 @@ object AgendaRefresher {
      */
     fun request(context: Context, key: String, force: Boolean = false) {
         val app = context.applicationContext
-        if (force || !isCurrent(app, key)) enqueue(app, key)
+        // The shown day goes first, alone. The days next to it follow when it is done, so that
+        // they never slow the day that the person looks at (a server that gathers several apps
+        // for a day answers three days at once much slower than one).
+        if (force || !isCurrent(app, key)) enqueue(app, key) { prefetch(app, key) } else prefetch(app, key)
+    }
+
+    private fun prefetch(app: Context, key: String) {
         for (step in 1..prefetchDays) {
             for (side in listOf(step, -step)) {
                 val neighbour = shift(key, side)
@@ -92,7 +114,7 @@ object AgendaRefresher {
         return now - kept.at < FRESH_MILLIS
     }
 
-    private fun enqueue(app: Context, key: String) {
+    private fun enqueue(app: Context, key: String, then: (() -> Unit)? = null) {
         synchronized(lock) {
             if (!inflight.add(key)) return
             pending++
@@ -100,6 +122,8 @@ object AgendaRefresher {
         executor.execute {
             try {
                 work(app, key)
+                // Still counted as running while it queues the next work, so awaitIdle sees it.
+                then?.invoke()
             } finally {
                 synchronized(lock) {
                     inflight.remove(key)
@@ -115,6 +139,7 @@ object AgendaRefresher {
         when (val outcome = AgendaData.refresh(app, key, clock)) {
             is AgendaData.RefreshOutcome.Updated -> {
                 val recovered = failed.remove(key) != null
+                misses.remove(key)
                 val wasRejected = rejected
                 rejected = false
                 // The list is told only when it has something new to show.
@@ -126,12 +151,33 @@ object AgendaRefresher {
             }
             AgendaData.RefreshOutcome.Unreachable -> {
                 val before = failed.put(key, clock())
+                val n = misses.merge(key, 1, Int::plus) ?: 1
+                planRetry(app, key, n)
                 // A server that fails says nothing about the login: do not keep asking to sign in.
                 val wasRejected = rejected
                 rejected = false
                 if (before == null || wasRejected) notifyList(app, null)
             }
         }
+    }
+
+    /**
+     * A failure is not left for the person to find: the day is asked for again, by itself, a
+     * little later and then less often, for as long as a widget shows it. Without this, "Offline"
+     * stayed on the widget after the network was back, until the next tap.
+     */
+    private fun planRetry(app: Context, key: String, misses: Int) {
+        val planned = generation
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (planned != generation) return@postDelayed
+            if (shownAnywhere(app, key)) request(app, key)
+        }, retryDelay(misses))
+    }
+
+    private fun shownAnywhere(app: Context, key: String): Boolean {
+        val manager = AppWidgetManager.getInstance(app)
+        return manager.getAppWidgetIds(ComponentName(app, AgendaWidgetProvider::class.java))
+            .any { AgendaData.dayKey(AgendaWidgetProvider.shownDay(app, it)) == key }
     }
 
     /** Tells the lists that show the day [key] (all lists when it is null) to read their rows again. */

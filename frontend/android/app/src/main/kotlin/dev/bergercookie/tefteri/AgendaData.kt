@@ -1,6 +1,7 @@
 package dev.bergercookie.tefteri
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -51,6 +52,16 @@ object AgendaData {
     private const val CACHE = "tefteri_agenda_cache"
     private const val KEEP_MILLIS = 14L * 24 * 60 * 60 * 1000
 
+    private const val TAG = "TefteriAgenda"
+
+    /**
+     * How long the server may take to answer. The list does not wait for the request any more, so
+     * a slow server (a day that gathers several apps on its first load) is better waited for than
+     * given up on: a request that is cut off shows "Offline" for a server that is only slow.
+     */
+    const val READ_TIMEOUT_MILLIS = 30_000
+    const val CONNECT_TIMEOUT_MILLIS = 10_000
+
     /** How many times the server is asked before the widget falls back to the last answer. */
     const val ATTEMPTS = 3
 
@@ -69,20 +80,24 @@ object AgendaData {
             val url = URL("${server.trimEnd('/')}/api/v1/views/day/$key")
             val conn = url.openConnection() as HttpURLConnection
             try {
-                conn.connectTimeout = 10_000
-                conn.readTimeout = 10_000
+                conn.connectTimeout = CONNECT_TIMEOUT_MILLIS
+                conn.readTimeout = READ_TIMEOUT_MILLIS
                 conn.setRequestProperty("Authorization", "Bearer $token")
                 conn.setRequestProperty("X-Tefteri-Client", "tefteri")
                 conn.setRequestProperty("Accept", "application/json")
                 when (conn.responseCode) {
                     200 -> Answer.Body(conn.inputStream.bufferedReader().use { it.readText() })
                     401 -> Answer.Unauthorized
-                    else -> Answer.Failure
+                    else -> {
+                        Log.w(TAG, "the server answered ${conn.responseCode} for $key")
+                        Answer.Failure
+                    }
                 }
             } finally {
                 conn.disconnect()
             }
         } catch (e: Exception) {
+            Log.w(TAG, "no answer for $key: $e")
             Answer.Failure
         }
 

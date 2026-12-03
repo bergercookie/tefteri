@@ -915,4 +915,73 @@ class AgendaWidgetTest {
         click(manager, id, R.id.agenda_date)
         assertEquals(0, AgendaWidgetProvider.currentOffset(context, id))
     }
+
+    // --- "Offline" must be true, and must go away by itself ---
+
+    @Test
+    fun `a slow server is waited for and the widget does not say offline`() {
+        val (id, _) = createWidget()
+        background()
+        delayMillis = 11_000 // more than the 10 seconds that a request was given before
+        val factory = factory(id)
+        factory.onDataSetChanged()
+        assertTrue(AgendaRefresher.awaitIdle(60_000))
+        assertNull(AgendaRefresher.failedSince(AgendaData.dayKey(Calendar.getInstance())))
+        factory.onDataSetChanged()
+        val shown = shownBy(factory)
+        assertEquals(listOf("Standup", "Holiday"), shown.map { it[0] })
+        assertTrue(shown.none { it[0].startsWith("Offline") })
+    }
+
+    @Test
+    fun `the offline note goes away by itself when the server is back`() {
+        val (id, _) = createWidget()
+        status = 503
+        rows(id)
+        status = 200
+        // The server was down: the shown day is asked for again without a tap, and not at once.
+        val before = requests.size
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals(before, requests.size)
+        tick += 20_000
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20))
+        assertTrue("the day was asked for again", requests.size > before)
+        assertNull(AgendaRefresher.failedSince(AgendaData.dayKey(Calendar.getInstance())))
+        assertEquals(listOf("Standup", "Holiday"), rowsNow(id).map { it[0] })
+    }
+
+    @Test
+    fun `a server that stays down is asked for less and less often`() {
+        assertEquals(15_000L, AgendaRefresher.retryDelay(1))
+        assertEquals(30_000L, AgendaRefresher.retryDelay(2))
+        assertEquals(60_000L, AgendaRefresher.retryDelay(3))
+        assertEquals(300_000L, AgendaRefresher.retryDelay(9))
+    }
+
+    @Test
+    fun `a day that nobody shows any more is not asked for again`() {
+        val (id, manager) = createWidget()
+        status = 503
+        rows(id)
+        click(manager, id, R.id.agenda_next) // the widget moved to another day
+        status = 200
+        val before = requests.size
+        tick += 20_000
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20))
+        assertTrue(requests.drop(before).none { it.first.endsWith(AgendaData.dayKey(Calendar.getInstance())) })
+    }
+
+    @Test
+    fun `the shown day is asked for before the days next to it`() {
+        val (id, _) = createWidget()
+        background()
+        AgendaRefresher.prefetchDays = 1
+        delayMillis = 200
+        factory(id).onDataSetChanged()
+        assertTrue(AgendaRefresher.awaitIdle())
+        val today = AgendaData.dayKey(Calendar.getInstance())
+        val order = requests.map { it.first.substringAfterLast("/") }
+        assertEquals(3, order.size)
+        assertEquals(today, order.first())
+    }
 }
