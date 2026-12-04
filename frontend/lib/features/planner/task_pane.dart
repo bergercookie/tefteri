@@ -16,6 +16,7 @@ import 'details_dialogs.dart';
 import 'hover_lift.dart';
 import 'planner_draggable.dart';
 import 'planner_providers.dart';
+import 'planner_visibility.dart';
 
 /// Filter chips with counts, a search bar and the draggable task list.
 ///
@@ -172,13 +173,15 @@ class _TaskPaneState extends ConsumerState<TaskPane> {
                     ],
                   ),
                 ),
-                data: (list) => list.isEmpty
-                    ? _empty(searching, query)
-                    : ListView(
-                        children: [
-                          for (final t in list) _row(t, pending == t.id),
-                        ],
-                      ),
+                data: (list) => !ref.watch(plannerVisibilityProvider).showTasks
+                    ? _hidden()
+                    : list.isEmpty
+                        ? _empty(searching, query)
+                        : ListView(
+                            children: [
+                              for (final t in list) _row(t, pending == t.id),
+                            ],
+                          ),
               ),
             ),
           ),
@@ -186,6 +189,18 @@ class _TaskPaneState extends ConsumerState<TaskPane> {
       ],
     );
   }
+
+  Widget _hidden() => EmptyState(
+        messageKey: const Key('tasks-hidden'),
+        icon: Icons.visibility_off_outlined,
+        message: 'Tasks are hidden.',
+        action: TextButton(
+          key: const Key('tasks-show'),
+          onPressed: () =>
+              ref.read(plannerVisibilityProvider.notifier).setShowTasks(true),
+          child: const Text('Show tasks'),
+        ),
+      );
 
   Widget _empty(bool searching, String query) => EmptyState(
         messageKey: const Key('task-empty'),

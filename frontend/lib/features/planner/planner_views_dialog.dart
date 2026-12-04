@@ -13,13 +13,13 @@ import '../settings/connection_models.dart';
 import '../settings/sync_controller.dart';
 import 'planner_visibility.dart';
 
-/// Opens the dialog that shows or hides the planner panes and their sources.
+/// Opens the dialog that shows or hides tasks, events and their single sources.
 Future<void> showPlannerViewsDialog(BuildContext context) => showDialog<void>(
       context: context,
       builder: (_) => const PlannerViewsDialog(),
     );
 
-/// Switches for the two panes, every task provider and every calendar.
+/// Switches for all tasks, all events, every task provider and every calendar.
 ///
 /// Hiding a source changes only this view: its data keeps syncing.
 class PlannerViewsDialog extends ConsumerWidget {
@@ -83,30 +83,24 @@ class PlannerViewsDialog extends ConsumerWidget {
     return ListView(
       shrinkWrap: true,
       children: [
-        _header(context, 'Views'),
+        _header(context, 'Show'),
         SwitchListTile(
           key: const Key('planner-show-tasks'),
           contentPadding: EdgeInsets.zero,
           title: const Text('Tasks'),
-          subtitle: const Text('The task list on the left.'),
+          subtitle: const Text('In the task list and in the calendar.'),
           value: visibility.showTasks,
-          // The planner must keep at least one pane.
-          onChanged: visibility.showTasks && !visibility.showCalendar
-              ? null
-              : (v) =>
-                  ref.read(plannerVisibilityProvider.notifier).setShowTasks(v),
+          onChanged: (v) =>
+              ref.read(plannerVisibilityProvider.notifier).setShowTasks(v),
         ),
         SwitchListTile(
           key: const Key('planner-show-calendar'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('Calendar'),
-          subtitle: const Text('The week grid on the right.'),
+          title: const Text('Calendar events'),
+          subtitle: const Text('In the calendar.'),
           value: visibility.showCalendar,
-          onChanged: visibility.showCalendar && !visibility.showTasks
-              ? null
-              : (v) => ref
-                  .read(plannerVisibilityProvider.notifier)
-                  .setShowCalendar(v),
+          onChanged: (v) =>
+              ref.read(plannerVisibilityProvider.notifier).setShowCalendar(v),
         ),
         const SizedBox(height: Space.sm),
         _header(

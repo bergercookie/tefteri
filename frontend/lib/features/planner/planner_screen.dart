@@ -215,16 +215,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     return AppShell(
       title: 'Planner',
       fullBleed: true,
-      actions: IconButton(
-        key: const Key('planner-views-button'),
-        tooltip: 'Choose what the planner shows',
-        icon: Icon(visibility.showTasks &&
-                visibility.showCalendar &&
-                !visibility.hasHiddenSources
-            ? Icons.visibility_outlined
-            : Icons.visibility_off_outlined),
-        onPressed: () => showPlannerViewsDialog(context),
-      ),
+      actions: _visibilityButtons(visibility),
       // Left and right arrow move by one week, three days or one day. A text
       // field handles the arrows itself first (to move the cursor), so typing
       // is not affected.
@@ -262,6 +253,59 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     );
   }
 
+  /// Two buttons: one hides or shows every task, the other every calendar
+  /// event. Both panes stay. A long press opens the list of single task apps
+  /// and calendars.
+  Widget _visibilityButtons(PlannerVisibility visibility) {
+    Widget button({
+      required Key key,
+      required bool shown,
+      required IconData on,
+      required IconData off,
+      required String what,
+      required void Function(bool) set,
+    }) =>
+        // The tooltip does not use the long press itself: it is the way to the list.
+        Tooltip(
+          message: shown
+              ? 'Hide $what (long press: choose which)'
+              : 'Show $what (long press: choose which)',
+          triggerMode: TooltipTriggerMode.manual,
+          child: GestureDetector(
+            onLongPress: () => showPlannerViewsDialog(context),
+            child: IconButton(
+              key: key,
+              isSelected: !shown,
+              icon: Icon(shown ? on : off),
+              selectedIcon: Icon(off),
+              onPressed: () => set(!shown),
+            ),
+          ),
+        );
+    final controller = ref.read(plannerVisibilityProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button(
+          key: const Key('planner-tasks-toggle'),
+          shown: visibility.showTasks,
+          on: Icons.checklist,
+          off: Icons.playlist_remove,
+          what: 'tasks',
+          set: controller.setShowTasks,
+        ),
+        button(
+          key: const Key('planner-calendars-toggle'),
+          shown: visibility.showCalendar,
+          on: Icons.calendar_month_outlined,
+          off: Icons.event_busy_outlined,
+          what: 'calendars',
+          set: controller.setShowCalendar,
+        ),
+      ],
+    );
+  }
+
   CalendarPane _calendar() => CalendarPane(
         start: _start,
         span: _span,
@@ -274,9 +318,6 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
 
   /// The width of the calendar next to the task list.
   double _wideCalendarWidth(double available) {
-    final visibility = ref.read(plannerVisibilityProvider);
-    if (!visibility.showCalendar) return available;
-    if (!visibility.showTasks) return available;
     final notifier = ref.read(taskPaneWidthProvider.notifier);
     final most = (available - calendarMinWidth - resizeHandleWidth)
         .clamp(notifier.min, notifier.max)
@@ -286,11 +327,6 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   }
 
   Widget _wide(double available) {
-    final visibility = ref.watch(plannerVisibilityProvider);
-    if (!visibility.showCalendar) {
-      return TaskPane(onScheduleTask: _chooseTime);
-    }
-    if (!visibility.showTasks) return _calendar();
     final notifier = ref.read(taskPaneWidthProvider.notifier);
     // The task list is as wide as the user dragged it, and leaves the
     // calendar its minimum.
@@ -315,13 +351,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
 
   /// Two tabs that stay alive, so the filter, the search text and the days
   /// survive a switch. Tasks are scheduled with a dialog instead of a drag.
-  /// When the user hides one pane, the other fills the screen.
   Widget _narrow() {
-    final visibility = ref.watch(plannerVisibilityProvider);
-    if (!visibility.showCalendar) {
-      return TaskPane(onScheduleTask: _chooseTime);
-    }
-    if (!visibility.showTasks) return _calendar();
     return Column(
       children: [
         Padding(

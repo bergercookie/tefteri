@@ -47,11 +47,12 @@ final dueFilterProvider = StateProvider<DueFilter>((_) => DueFilter.today);
 final taskSearchProvider = StateProvider<String>((_) => '');
 
 /// Open tasks for the active filter or search. Tasks of a hidden task provider
-/// are left out.
+/// are left out, and with the tasks switched off there are none.
 final plannerTasksProvider = FutureProvider<List<PlanTask>>((ref) async {
   final due = ref.watch(dueFilterProvider);
   final query = ref.watch(taskSearchProvider);
   final visibility = ref.watch(plannerVisibilityProvider);
+  if (!visibility.showTasks) return const [];
   final tasks = await ref.watch(planningApiProvider).tasks(
         due: due.apiValue,
         query: query,
@@ -67,6 +68,7 @@ final plannerTasksProvider = FutureProvider<List<PlanTask>>((ref) async {
 /// counted, so the badges match the list.
 final taskCountsProvider = FutureProvider<Map<String, int>>((ref) {
   final visibility = ref.watch(plannerVisibilityProvider);
+  if (!visibility.showTasks) return Future.value(const <String, int>{});
   return ref
       .watch(planningApiProvider)
       .taskCounts(excludeConnections: visibility.hiddenTaskConnectionIds);

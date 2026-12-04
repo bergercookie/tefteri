@@ -247,7 +247,7 @@ void main() {
           ],
         }),
         PlannerScreen(initialDate: day, clock: _now));
-    await tester.tap(find.byKey(const Key('planner-views-button')));
+    await tester.longPress(find.byKey(const Key('planner-tasks-toggle')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('planner-calendar-source-k2')));
     await tester.pumpAndSettle();

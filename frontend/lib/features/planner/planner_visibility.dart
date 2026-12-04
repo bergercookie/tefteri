@@ -1,4 +1,4 @@
-/// What the planner shows: its two panes, and the task and calendar sources.
+/// What the planner shows: tasks and calendar events, and their sources.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -7,8 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The parts of the planner that the user switched off.
 ///
-/// Hiding a source changes only the view. The data keeps syncing, so the user
-/// can show it again at once. The choice is kept on this device.
+/// Both panes stay on the screen. [showTasks] off hides every task, in the
+/// task list and in the calendar, whatever the provider. [showCalendar] off
+/// hides every calendar event in the calendar. Hiding changes only the view.
+/// The data keeps syncing, so the user can show it again at once. The choice
+/// is kept on this device.
 @immutable
 class PlannerVisibility {
   /// Creates a visibility state with everything on.
@@ -19,10 +22,10 @@ class PlannerVisibility {
     this.hiddenCalendarIds = const {},
   });
 
-  /// True when the task pane is shown.
+  /// True when tasks are shown (in the task list and in the calendar).
   final bool showTasks;
 
-  /// True when the calendar pane is shown.
+  /// True when calendar events are shown in the calendar.
   final bool showCalendar;
 
   /// Task connections whose tasks are hidden in the planner.
@@ -77,12 +80,9 @@ class PlannerVisibilityController extends StateNotifier<PlannerVisibility> {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || _userChanged) return;
-      final showTasks = prefs.getBool(_showTasksKey) ?? true;
-      final showCalendar = prefs.getBool(_showCalendarKey) ?? true;
       state = PlannerVisibility(
-        // A stored state with both panes off would leave an empty screen.
-        showTasks: showTasks || !showCalendar,
-        showCalendar: showCalendar,
+        showTasks: prefs.getBool(_showTasksKey) ?? true,
+        showCalendar: prefs.getBool(_showCalendarKey) ?? true,
         hiddenTaskConnectionIds:
             (prefs.getStringList(_hiddenTaskConnectionsKey) ?? const [])
                 .toSet(),
@@ -94,19 +94,13 @@ class PlannerVisibilityController extends StateNotifier<PlannerVisibility> {
     }
   }
 
-  /// Shows or hides the task pane. The calendar stays visible when it is the
-  /// only pane left.
-  void setShowTasks(bool value) {
-    if (!value && !state.showCalendar) return;
-    _apply(state.copyWith(showTasks: value));
-  }
+  /// Shows or hides all tasks, in the task list and in the calendar. The two
+  /// panes stay where they are.
+  void setShowTasks(bool value) => _apply(state.copyWith(showTasks: value));
 
-  /// Shows or hides the calendar pane. The tasks stay visible when they are
-  /// the only pane left.
-  void setShowCalendar(bool value) {
-    if (!value && !state.showTasks) return;
-    _apply(state.copyWith(showCalendar: value));
-  }
+  /// Shows or hides all calendar events. The calendar grid stays where it is.
+  void setShowCalendar(bool value) =>
+      _apply(state.copyWith(showCalendar: value));
 
   /// Shows or hides the tasks of [connectionId].
   void setTaskConnectionVisible(String connectionId, bool visible) {

@@ -57,8 +57,9 @@ FakeApi _api() => plannerApi(
       },
     );
 
+/// A long press on a toggle opens the list of single task apps and calendars.
 Future<void> _openViews(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('planner-views-button')));
+  await tester.longPress(find.byKey(const Key('planner-tasks-toggle')));
   await tester.pumpAndSettle();
 }
 
@@ -104,26 +105,103 @@ void main() {
     expect(find.byKey(const Key('block-entry-e2')), findsOneWidget);
   });
 
-  testWidgets('one pane can be hidden but the last pane stays', (tester) async {
+  testWidgets('the tasks button hides every task and keeps both panes',
+      (tester) async {
+    final api = _api();
+    await pumpPlanner(tester, api);
+    expect(find.byKey(const Key('task-t1')), findsOneWidget);
+    expect(find.byKey(const Key('block-task-t1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('planner-tasks-toggle')));
+    await tester.pumpAndSettle();
+
+    // No dialog: one tap hides the tasks of every provider.
+    expect(find.byKey(const Key('planner-views-dialog')), findsNothing);
+    expect(find.byKey(const Key('task-pane')), findsOneWidget);
+    expect(find.byKey(const Key('calendar-pane')), findsOneWidget);
+    expect(find.byKey(const Key('task-t1')), findsNothing);
+    expect(find.byKey(const Key('task-t2')), findsNothing);
+    expect(find.byKey(const Key('tasks-hidden')), findsOneWidget);
+    expect(find.byKey(const Key('block-task-t1')), findsNothing);
+    expect(find.byKey(const Key('block-task-t2')), findsNothing);
+    // The events stay.
+    expect(find.byKey(const Key('block-entry-e1')), findsOneWidget);
+    expect(find.byKey(const Key('block-entry-e2')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('planner-tasks-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('task-t1')), findsOneWidget);
+    expect(find.byKey(const Key('block-task-t1')), findsOneWidget);
+    expect(find.byKey(const Key('tasks-hidden')), findsNothing);
+  });
+
+  testWidgets('the tasks hidden note has a button that shows them again',
+      (tester) async {
+    await pumpPlanner(tester, _api());
+    await tester.tap(find.byKey(const Key('planner-tasks-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tasks-show')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('task-t1')), findsOneWidget);
+  });
+
+  testWidgets('the calendars button hides every event and keeps both panes',
+      (tester) async {
+    await pumpPlanner(tester, _api());
+    expect(find.byKey(const Key('block-entry-e1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('planner-calendars-toggle')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('planner-views-dialog')), findsNothing);
+    expect(find.byKey(const Key('task-pane')), findsOneWidget);
+    expect(find.byKey(const Key('calendar-pane')), findsOneWidget);
+    expect(find.byKey(const Key('block-entry-e1')), findsNothing);
+    expect(find.byKey(const Key('block-entry-e2')), findsNothing);
+    // The tasks stay, in the list and in the calendar.
+    expect(find.byKey(const Key('task-t1')), findsOneWidget);
+    expect(find.byKey(const Key('block-task-t1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('planner-calendars-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('block-entry-e1')), findsOneWidget);
+  });
+
+  testWidgets(
+      'both buttons off keep both panes, and a choice of one calendar '
+      'survives', (tester) async {
     await pumpPlanner(tester, _api());
     await _openViews(tester);
-
-    await tester.tap(find.byKey(const Key('planner-show-calendar')));
+    await tester.tap(find.byKey(const Key('planner-calendar-source-k2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('planner-views-close')));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('planner-tasks-toggle')));
+    await tester.tap(find.byKey(const Key('planner-calendars-toggle')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('task-pane')), findsOneWidget);
-    expect(find.byKey(const Key('calendar-pane')), findsNothing);
+    expect(find.byKey(const Key('calendar-pane')), findsOneWidget);
+    expect(find.byKey(const Key('block-entry-e1')), findsNothing);
 
-    await _openViews(tester);
-    final calendar = tester
-        .widget<SwitchListTile>(find.byKey(const Key('planner-show-calendar')));
-    // The calendar can be shown again on its own.
-    expect(calendar.onChanged, isNotNull);
-    final tasks = tester
-        .widget<SwitchListTile>(find.byKey(const Key('planner-show-tasks')));
-    expect(tasks.onChanged, isNull); // the tasks are the only pane left
+    await tester.tap(find.byKey(const Key('planner-calendars-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('block-entry-e1')), findsOneWidget);
+    expect(
+        find.byKey(const Key('block-entry-e2')), findsNothing); // still hidden
+  });
+
+  testWidgets('on a phone both tabs stay when the tasks are hidden',
+      (tester) async {
+    await pumpPlanner(tester, _api(), size: const Size(400, 700));
+    await tester.tap(find.byKey(const Key('planner-tasks-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('planner-tabs')), findsOneWidget);
+    expect(find.byKey(const Key('tasks-hidden')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tab-calendar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('calendar-pane')), findsOneWidget);
+    expect(find.byKey(const Key('block-task-t1')), findsNothing);
   });
 
   testWidgets('keeps the choice on this device', (tester) async {
@@ -136,10 +214,12 @@ void main() {
     await pumpPlanner(tester, _api());
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('task-pane')), findsNothing);
+    expect(find.byKey(const Key('task-pane')), findsOneWidget);
+    expect(find.byKey(const Key('tasks-hidden')), findsOneWidget);
     expect(find.byKey(const Key('calendar-pane')), findsOneWidget);
     expect(find.byKey(const Key('block-entry-e1')), findsOneWidget);
     expect(find.byKey(const Key('block-entry-e2')), findsNothing);
+    expect(find.byKey(const Key('block-task-t1')), findsNothing);
   });
 
   testWidgets('the dialog fits a phone screen', (tester) async {
@@ -149,7 +229,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('a stored state with both panes off keeps the tasks visible', () async {
+  test('both can be off at once, and the choice is stored', () async {
     SharedPreferences.setMockInitialValues({
       'planner_show_tasks': false,
       'planner_show_calendar': false,
@@ -157,7 +237,7 @@ void main() {
     final controller = PlannerVisibilityController();
     addTearDown(controller.dispose);
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(controller.state.showTasks, isTrue);
+    expect(controller.state.showTasks, isFalse);
     expect(controller.state.showCalendar, isFalse);
   });
 

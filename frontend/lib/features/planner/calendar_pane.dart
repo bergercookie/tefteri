@@ -180,14 +180,17 @@ class _CalendarPaneState extends ConsumerState<CalendarPane> {
     );
   }
 
-  /// Leaves out the task providers and calendars that the user hid.
+  /// Leaves out the tasks and the events that the user hid: all of them, a task
+  /// provider or a calendar.
   List<CalendarItem> _visible(
           List<CalendarItem> items, PlannerVisibility visibility) =>
       [
         for (final item in items)
           if (item.isTask
-              ? visibility.showsTaskConnection(item.connectionId)
-              : visibility.showsCalendar(item.containerId))
+              ? visibility.showTasks &&
+                  visibility.showsTaskConnection(item.connectionId)
+              : visibility.showCalendar &&
+                  visibility.showsCalendar(item.containerId))
             item,
       ];
 

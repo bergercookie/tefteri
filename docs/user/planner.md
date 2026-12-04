@@ -34,23 +34,28 @@ When you sync, both columns update.
 
 ## Choose what the planner shows
 
-Choose the eye button at the top of the planner. A window shows these switches:
+Two buttons at the top of the planner switch things on and off. Both columns stay on the screen.
 
-- **Tasks** and **Calendar**: hide one of the two columns. The other column uses the whole window.
+- The **tasks** button hides every task, from every task app. The task list and the calendar both
+  leave them out. The task list says "Tasks are hidden" and has a button to show them again. Choose
+  the button once more to show the tasks.
+- The **calendars** button hides every event in the calendar. The tasks stay. Choose the button
+  once more to show the events.
+
+To choose single sources, press and hold one of the two buttons. A window shows these switches:
+
+- **Tasks** and **Calendar events**: the same switches as the two buttons.
 - **Task providers**: hide the tasks of one connected task app. The other task apps stay visible.
 - **Calendars**: hide the events of one calendar. The other calendars stay visible.
 
 Next to **Task providers**, and next to the name of each calendar connection, a button **Hide
 all** hides all of them at once. When they are hidden, the same button says **Show all**.
 
-![The window What the planner shows. It has switches for the two columns, for the task app Home tasks, and for the calendars Work, Family and Holidays.](../images/planner-views.png)
+![The window What the planner shows. It has switches for tasks and calendar events, for the task app Home tasks, and for the calendars Work, Family and Holidays.](../images/planner-views.png)
 
 A hidden source keeps syncing. Tefteri only leaves it out of the planner, so you can show it again at once.
 Choose **Show all sources** to show every task provider and calendar again.
 Tefteri keeps the choice on this device.
-
-The eye button is also in the header when one pane is hidden. The planner always keeps at least one
-column visible. To hide the tasks, show the calendar first, or the other way around.
 
 Hiding a calendar in this window is not the same as switching off its sync. To stop syncing a
 calendar, open Settings, choose Connections, and choose Choose calendars. Read
