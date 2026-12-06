@@ -917,6 +917,78 @@ class WeeklyService:
             db, user_id, connection_id=connection.id, title=clean, container_id=container.id
         )
 
+    async def _theme_tasks_source(
+        self, db: AsyncSession, plan: WeeklyPlan, plan_project_id: uuid.UUID
+    ) -> tuple[WeeklyPlanProject, SourceContainer | None, str | None]:
+        """Find the entry, the container of its theme project and the name of the theme."""
+        row = await db.get(WeeklyPlanProject, plan_project_id)
+        if row is None or row.plan_id != plan.id:
+            raise NotFound
+        theme = (
+            await db.get(ProjectLabelRow, row.theme_project_id) if row.theme_project_id else None
+        )
+        if theme is None or theme.orphaned_reason is not None:
+            return row, None, row.theme_name
+        return row, await container_of(db, theme), theme.name
+
+    async def theme_tasks(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        plan: WeeklyPlan,
+        plan_project_id: uuid.UUID,
+        query: str = "",
+        limit: int = 30,
+    ) -> tuple[str | None, list[Task]]:
+        """List the open tasks of the theme project of a milestone, to pick some for it.
+
+        ``query`` keeps the tasks whose title has that text (any case). The theme name is
+        ``None`` when the milestone has no usable theme. Nothing is written.
+        """
+        _, source, name = await self._theme_tasks_source(db, plan, plan_project_id)
+        if source is None:
+            return name, []
+        needle = query.strip().casefold()
+        tasks = [
+            t
+            for t in await self._container_tasks(db, user_id, source.id)
+            if t.status == "open" and needle in t.title.casefold()
+        ]
+        tasks.sort(key=lambda t: (t.title.casefold(), str(t.id)))
+        return name, tasks[:limit]
+
+    async def add_existing_task(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        plan: WeeklyPlan,
+        plan_project_id: uuid.UUID,
+        task_id: uuid.UUID,
+    ) -> Task:
+        """Move an open task of the theme project into the milestone, in the task app.
+
+        Only a task of the theme project of this milestone is accepted. The task keeps its
+        title and its due date. It is not committed until it has a day. A committed plan
+        refuses it.
+        """
+        self._editable(plan)
+        row, source, name = await self._theme_tasks_source(db, plan, plan_project_id)
+        target = await db.get(SourceContainer, row.container_id) if row.container_id else None
+        if target is None:
+            raise Invalid("This project is not in your task app any more.")
+        if source is None:
+            raise Invalid("This milestone has no theme project to take tasks from.")
+        task = await db.get(Task, task_id)
+        if (
+            task is None
+            or task.user_id != user_id
+            or task.container_id != source.id
+            or task.status != "open"
+            or task.sync_state == SyncState.DELETED_REMOTELY.value
+        ):
+            raise NotFound(f"This task is not an open task of {name}.")
+        return await self._tasks.move_to_container(db, user_id, task, target)
+
     # -- reading the task app again -----------------------------------------------------------
 
     async def refresh(

@@ -2321,6 +2321,21 @@
         "title": "EntryPatch",
         "type": "object"
       },
+      "ExistingTaskIn": {
+        "description": "A task of the theme project that moves into the milestone.",
+        "properties": {
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "ExistingTaskIn",
+        "type": "object"
+      },
       "ExportedConnectionModel": {
         "additionalProperties": false,
         "description": "A connection with its credentials in the clear.",
@@ -7840,6 +7855,68 @@
         ],
         "title": "ThemeSuggestionReason",
         "type": "string"
+      },
+      "ThemeTaskOut": {
+        "description": "An open task of the theme project of a milestone.",
+        "properties": {
+          "due_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Day"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "due_day"
+        ],
+        "title": "ThemeTaskOut",
+        "type": "object"
+      },
+      "ThemeTasksOut": {
+        "description": "The tasks that a milestone could take from its theme project.",
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ThemeTaskOut"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "theme_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme Name"
+          }
+        },
+        "required": [
+          "theme_name",
+          "tasks"
+        ],
+        "title": "ThemeTasksOut",
+        "type": "object"
       },
       "ThemesOut": {
         "description": "The themes of the picker.",
@@ -15776,6 +15853,70 @@
         ]
       }
     },
+    "/api/v1/weekly/{day}/projects/{plan_project_id}/existing-tasks": {
+      "post": {
+        "description": "Move an open task of the theme project into a milestone of the plan.\n\nOnly a task of that milestone's theme project is accepted (404 otherwise). A committed plan\nrefuses it (422).",
+        "operationId": "add_existing_task_api_v1_weekly__day__projects__plan_project_id__existing_tasks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "plan_project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExistingTaskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Existing Task",
+        "tags": [
+          "weekly planning"
+        ]
+      }
+    },
     "/api/v1/weekly/{day}/projects/{plan_project_id}/tasks": {
       "post": {
         "description": "Create a task under a milestone of the plan in the task app.\n\nThe task is not committed until it has a day. A committed plan refuses it (422).",
@@ -15835,6 +15976,70 @@
           }
         },
         "summary": "Add Task",
+        "tags": [
+          "weekly planning"
+        ]
+      }
+    },
+    "/api/v1/weekly/{day}/projects/{plan_project_id}/theme-tasks": {
+      "get": {
+        "description": "Search the open tasks of the theme project of a milestone of the plan.",
+        "operationId": "theme_tasks_api_v1_weekly__day__projects__plan_project_id__theme_tasks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "plan_project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeTasksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Theme Tasks",
         "tags": [
           "weekly planning"
         ]

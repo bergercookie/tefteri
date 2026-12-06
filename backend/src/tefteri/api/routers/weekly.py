@@ -1,7 +1,7 @@
 """Weekly planning: commit milestone projects, give tasks a day, review the week (spec 004)."""
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -793,6 +793,88 @@ async def add_task(
     week = normalize_week(day)
     await _service(request).add_task(
         db, user.id, await _draft(request, db, user.id, week), plan_project_id, body.title
+    )
+    return await _state(request, db, user.id, user.timezone, week)
+
+
+def _local_day(moment: datetime | None, zone: ZoneInfo) -> date | None:
+    """The day of a stored moment in the user's zone. A moment with no zone is UTC."""
+    if moment is None:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone(zone).date()
+
+
+class ThemeTaskOut(BaseModel):
+    """An open task of the theme project of a milestone."""
+
+    id: uuid.UUID
+    title: str
+    due_day: date | None
+
+
+class ThemeTasksOut(BaseModel):
+    """The tasks that a milestone could take from its theme project."""
+
+    theme_name: str | None
+    """The theme project, or ``None`` when the milestone has no usable theme."""
+    tasks: list[ThemeTaskOut]
+
+
+@router.get("/{day}/projects/{plan_project_id}/theme-tasks")
+async def theme_tasks(
+    day: date,
+    plan_project_id: uuid.UUID,
+    request: Request,
+    db: Db,
+    user: CurrentUser,
+    q: str = "",
+) -> ThemeTasksOut:
+    """Search the open tasks of the theme project of a milestone of the plan."""
+    week = normalize_week(day)
+    name, tasks = await _service(request).theme_tasks(
+        db, user.id, await _draft(request, db, user.id, week), plan_project_id, q
+    )
+    zone = ZoneInfo(user.timezone)
+    return ThemeTasksOut(
+        theme_name=name,
+        tasks=[
+            ThemeTaskOut(
+                id=t.id,
+                title=t.title,
+                due_day=_local_day(t.due_at, zone),
+            )
+            for t in tasks
+        ],
+    )
+
+
+class ExistingTaskIn(BaseModel):
+    """A task of the theme project that moves into the milestone."""
+
+    task_id: uuid.UUID
+
+
+@router.post("/{day}/projects/{plan_project_id}/existing-tasks", status_code=201)
+async def add_existing_task(
+    day: date,
+    plan_project_id: uuid.UUID,
+    body: ExistingTaskIn,
+    request: Request,
+    db: Db,
+    user: CurrentUser,
+) -> WeeklyStateOut:
+    """Move an open task of the theme project into a milestone of the plan.
+
+    Only a task of that milestone's theme project is accepted (404 otherwise). A committed plan
+    refuses it (422).
+    """
+    week = normalize_week(day)
+    await _service(request).add_existing_task(
+        db,
+        user.id,
+        await _draft(request, db, user.id, week),
+        plan_project_id,
+        body.task_id,
     )
     return await _state(request, db, user.id, user.timezone, week)
 

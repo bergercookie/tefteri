@@ -26,6 +26,10 @@ class WeeklyServer {
   /// Ids of committed tasks that are done by now.
   final Set<String> doneTasks = {};
 
+  /// The open tasks of the theme project of a milestone, by milestone id. A task
+  /// that is added moves into the milestone.
+  final Map<String, List<Map<String, Object?>>> themeTasks = {};
+
   /// Ids of the tasks that were set aside.
   final Set<String> parked = {};
 
@@ -317,6 +321,31 @@ class WeeklyServer {
         tasks.add({'id': '$pid-t${tasks.length + 1}', 'title': title});
         return state();
       };
+      r['GET /weekly/$weekKey/projects/pp-$pid/theme-tasks'] =
+          (RequestOptions o) {
+        final q = '${o.queryParameters['q'] ?? ''}'.toLowerCase();
+        return {
+          'theme_name': p['theme_name'],
+          'tasks': [
+            for (final t in themeTasks[pid] ?? const <Map<String, Object?>>[])
+              if ('${t['title']}'.toLowerCase().contains(q))
+                {'id': t['id'], 'title': t['title'], 'due_day': t['due_day']},
+          ],
+        };
+      };
+      r['POST /weekly/$weekKey/projects/pp-$pid/existing-tasks'] =
+          (RequestOptions o) {
+        final id = (o.data as Map)['task_id'];
+        final source = themeTasks[pid] ?? <Map<String, Object?>>[];
+        final i = source.indexWhere((t) => t['id'] == id);
+        if (i < 0) {
+          return _fail(404, 'This task is not an open task of the theme.');
+        }
+        final moved = source.removeAt(i);
+        (projects.firstWhere((x) => x['id'] == pid)['tasks']! as List)
+            .add({'id': '${moved['id']}', 'title': '${moved['title']}'});
+        return state();
+      };
       if (p['tasks'] == null) continue;
       r['POST /connections/c1/containers/$pid/archive'] = (RequestOptions o) {
         projects.removeWhere((x) => x['id'] == pid);
@@ -328,6 +357,8 @@ class WeeklyServer {
       final ids = {
         for (final t in p['tasks']! as List) (t as Map)['id'] as String,
         for (var i = 1; i <= 8; i++) '$pid-t$i',
+        for (final t in themeTasks[pid] ?? const <Map<String, Object?>>[])
+          t['id']! as String,
       };
       for (final id in ids) {
         r['PUT /weekly/$weekKey/tasks/$id/parked'] = (RequestOptions o) {

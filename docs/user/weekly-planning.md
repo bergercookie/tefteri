@@ -434,6 +434,21 @@ part of the plan until you give it a day.
 A milestone with no open task shows "No tasks in this milestone yet". It also shows the field to
 add the first task.
 
+### Add a task from the theme
+
+A milestone that has a theme can take tasks that already exist in that theme project:
+
+1. Find the milestone.
+2. Choose Add tasks from, with the name of the theme.
+3. Type a few words of the title to search. The list starts with every open task of the theme.
+4. Choose Add next to a task.
+
+Tefteri moves the task out of the theme project and into the milestone, in your task app. The task
+keeps its title and its due date. It is not part of the plan until you give it a day. When the
+milestone closes, its open tasks go back to the theme. This works for a milestone that has no tasks
+yet too. The search is not there when the plan is committed, and your task app must be able to move
+tasks between projects.
+
 ### Finish, change or set aside a task
 
 Each task has these controls:

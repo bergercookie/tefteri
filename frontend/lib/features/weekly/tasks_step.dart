@@ -12,6 +12,7 @@ import '../../theme/theme.dart';
 import '../projects/work_tag.dart';
 import '../week/week_screen.dart';
 import 'inline_add_task.dart';
+import 'theme_task_picker.dart';
 import 'weekly_models.dart';
 import 'weekly_widgets.dart';
 
@@ -257,8 +258,7 @@ class _ProjectTasks extends StatelessWidget {
                     ? null
                     : ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 420),
-                        child:
-                            InlineAddTask(project: project, actions: actions),
+                        child: _Adders(project: project, actions: actions),
                       ),
               ),
             for (final t in project.activeTasks)
@@ -272,13 +272,31 @@ class _ProjectTasks extends StatelessWidget {
                 !locked)
               Padding(
                 padding: const EdgeInsets.only(top: Space.sm),
-                child: InlineAddTask(project: project, actions: actions),
+                child: _Adders(project: project, actions: actions),
               ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The two ways to put a task in a milestone: write a new one, or take one from
+/// the theme project.
+class _Adders extends StatelessWidget {
+  const _Adders({required this.project, required this.actions});
+
+  final WeeklyProject project;
+  final WeeklyActions actions;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InlineAddTask(project: project, actions: actions),
+          ThemeTaskPicker(project: project, actions: actions),
+        ],
+      );
 }
 
 class _TaskRow extends StatelessWidget {

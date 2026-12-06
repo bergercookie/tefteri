@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/api_error.dart';
 import '../../core/planning_api.dart';
+import 'theme_task_picker.dart';
 import 'weekly_models.dart';
 
 /// Wraps the `/weekly` endpoints. Failed calls throw [DioException].
@@ -73,6 +74,28 @@ class WeeklyApi {
       _state(await _dio.post<Object?>(
           '/weekly/$week/projects/$planProjectId/tasks',
           data: {'title': title}));
+
+  /// `GET /weekly/{week}/projects/{planProjectId}/theme-tasks`: the open
+  /// tasks of the theme project of a milestone whose title has [query].
+  Future<List<ThemeTask>> themeTasks(
+      String week, String planProjectId, String query) async {
+    final r = await _dio.get<Object?>(
+        '/weekly/$week/projects/$planProjectId/theme-tasks',
+        queryParameters: {if (query.isNotEmpty) 'q': query});
+    final body = r.data! as Map<String, dynamic>;
+    return [
+      for (final t in body['tasks']! as List)
+        ThemeTask.fromJson(t as Map<String, dynamic>),
+    ];
+  }
+
+  /// `POST /weekly/{week}/projects/{planProjectId}/existing-tasks`: moves an
+  /// open task of the theme project into the milestone, in the task app.
+  Future<WeeklyState> addExistingTask(
+          String week, String planProjectId, String taskId) async =>
+      _state(await _dio.post<Object?>(
+          '/weekly/$week/projects/$planProjectId/existing-tasks',
+          data: {'task_id': taskId}));
 
   /// `POST /connections/{connectionId}/containers/{containerId}/archive`:
   /// archives the project in the task app. The task app can restore it.
