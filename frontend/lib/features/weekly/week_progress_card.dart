@@ -386,6 +386,7 @@ class _Burndown extends StatelessWidget {
                 key: const Key('burndown'),
                 size: Size.infinite,
                 painter: _BurndownPainter(
+                  committed: progress.committed,
                   scope: progress.scope,
                   ideal: progress.idealByDay,
                   actual: actual,
@@ -456,6 +457,7 @@ class _Key extends StatelessWidget {
 
 class _BurndownPainter extends CustomPainter {
   _BurndownPainter({
+    required this.committed,
     required this.scope,
     required this.ideal,
     required this.actual,
@@ -466,6 +468,10 @@ class _BurndownPainter extends CustomPainter {
     required this.days,
   });
 
+  /// All tasks of the plan: where the ideal line starts.
+  final int committed;
+
+  /// Tasks still to burn at the start: where the open-tasks line starts.
   final int scope;
   final List<double> ideal;
   final List<int?> actual;
@@ -488,7 +494,7 @@ class _BurndownPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width - _left - 8;
     final h = size.height - _top - _bottom;
-    final top = scope < 1 ? 1 : scope;
+    final top = committed < 1 ? 1 : committed;
     // x: 0 is Monday morning, 7 is Sunday night; a day's value sits at its end.
     double x(num d) => _left + w * d / 7;
     double y(num v) => _top + h * (1 - v / top);
@@ -508,7 +514,7 @@ class _BurndownPainter extends CustomPainter {
       t.paint(canvas, Offset(x(i + 0.5) - t.width / 2, size.height - t.height));
     }
 
-    // The ideal line, dashed, from the full scope on Monday morning.
+    // The ideal line, dashed, from every committed task on Monday morning.
     final idealPoints = [
       Offset(x(0), y(top)),
       for (var i = 0; i < 7; i++) Offset(x(i + 1), y(ideal[i])),
@@ -528,7 +534,8 @@ class _BurndownPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
     final pts = [
-      Offset(x(0), y(top)),
+      // Tasks done before the week are not on the line: it starts lower.
+      Offset(x(0), y(scope)),
       for (var i = 0; i < 7; i++)
         if (actual[i] != null) Offset(x(i + 1), y(actual[i]!)),
     ];
@@ -558,6 +565,7 @@ class _BurndownPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BurndownPainter old) =>
       old.scope != scope ||
+      old.committed != committed ||
       old.actual != actual ||
       old.ideal != ideal ||
       old.actualColor != actualColor ||

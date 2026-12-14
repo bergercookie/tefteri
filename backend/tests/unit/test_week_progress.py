@@ -96,3 +96,13 @@ def test_the_last_day_of_the_week_is_day_seven() -> None:
     assert p.days_elapsed == 7
     p = week_progress(TASKS, MONDAY, date(2026, 11, 9))
     assert p.days_elapsed == 7 and p.days_left == 0
+
+
+def test_the_ideal_line_starts_at_all_committed_tasks_and_the_actual_one_below_it() -> None:
+    """15 committed, 3 done before the week: ideal from 15, open tasks from 12."""
+    tasks = [task("2026-10-30")] * 3 + [task()] * 12
+    p = week_progress(tasks, MONDAY, date(2026, 11, 4))
+    assert p.committed == 15 and p.scope == 12
+    assert p.remaining_by_day[:3] == (12, 12, 12)
+    assert p.ideal_by_day[0] == pytest.approx(15 * 6 / 7)
+    assert p.ideal_by_day[-1] == 0

@@ -134,6 +134,27 @@ void main() {
       expect(find.byKey(const Key('burndown')), findsOneWidget);
     });
 
+    testWidgets('draws the burndown when tasks were done before the week',
+        (tester) async {
+      // 15 committed, 3 done before the week: the ideal line starts at 15 and
+      // the open tasks at 12.
+      await _pumpCard(tester, {
+        'GET /statistics': _stats(
+            progress: weekProgressJson(
+          committed: 15,
+          done: 3,
+          doneBefore: 3,
+          doneByDay: const [0, 0, 0, 0, 0, 0, 0],
+          remainingByDay: const [12, 12, 12, null, null, null, null],
+          idealByDay: const [12.86, 10.71, 8.57, 6.43, 4.29, 2.14, 0.0],
+          scope: 12,
+        )),
+        'GET /weekly/2026-11-02': _weekly(),
+      });
+      expect(find.byKey(const Key('burndown')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the verdict follows the server, not a client rule',
         (tester) async {
       await _pumpCard(tester, {

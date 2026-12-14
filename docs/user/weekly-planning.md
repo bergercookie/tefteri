@@ -77,8 +77,9 @@ shows:
 - Your cadence: the tasks you finished per day since Monday. Next to it is the pace the rest of
   the week needs, counting today, and whether you are on track.
 - The tasks that you completed on each day, by category. Refer to the section below.
-- A burndown chart. The dashed line is the ideal pace from all tasks on Monday to none on Sunday.
-  The solid line is the open tasks at the end of each day.
+- A burndown chart. The dashed line is the ideal pace from all committed tasks on Monday to none on
+  Sunday. The solid line is the open tasks at the end of each day. It starts lower than the dashed
+  line when some committed tasks were already done before the week began.
 
 ### Tasks done outside the plan
 

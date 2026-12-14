@@ -99,8 +99,12 @@ class WeekProgress:
 
     @property
     def ideal_by_day(self) -> tuple[float, ...]:
-        """The straight line from the scope to zero at Sunday night, at the end of each day."""
-        return tuple(self.scope * (7 - i) / 7 for i in range(1, 8))
+        """The straight line from all committed tasks to zero at Sunday night, per day end.
+
+        It starts at ``committed``, not at ``scope``: the plan was to finish every committed task
+        in the week, so a task that was done before the week puts the actual line ahead of it.
+        """
+        return tuple(self.committed * (7 - i) / 7 for i in range(1, 8))
 
 
 def week_progress(tasks: Iterable[CommittedTask], monday: date, today: date) -> WeekProgress:
