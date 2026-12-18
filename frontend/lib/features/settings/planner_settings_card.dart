@@ -16,6 +16,11 @@ import '../../core/reminder_text.dart';
 final userSettingsProvider = FutureProvider<UserSettings>(
     (ref) => ref.watch(planningApiProvider).settings());
 
+final _address = RegExp(r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$');
+
+/// Whether [text] looks like an e-mail address (the server checks it again).
+bool isEmailAddress(String text) => _address.hasMatch(text);
+
 /// Widest the settings card gets, in logical pixels.
 const double plannerSettingsCardWidth = 560;
 
@@ -231,12 +236,10 @@ class _InviteesState extends State<_Invitees> {
     super.dispose();
   }
 
-  static final _address = RegExp(r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$');
-
   Future<void> _add() async {
     final text = _field.text.trim();
     if (text.isEmpty) return;
-    if (!_address.hasMatch(text)) {
+    if (!isEmailAddress(text)) {
       setState(
           () => _problem = 'Type an e-mail address, such as sam@example.com');
       return;

@@ -417,6 +417,15 @@ Below the place, the list Invite shows the people that you usually invite. Tick 
 mouse, or press Tab to go to the person and press Space. Nobody is ticked at first. When you add
 the event, the calendar app sends an invitation to each ticked person.
 
+To invite a person who is not in the list, type the e-mail address in Invite someone else and
+press Enter or choose the plus. The person shows in the list with the note Only for this event,
+and they get an invitation too. Choose their tick to take them out again.
+
+After you add the event, tefteri asks if you want to save the new people. Choose Save to add them
+to the list, so that you can tick them in the next event. Choose Not now to keep the list as it
+was. Tefteri saves nobody unless you choose Save. It does not ask about a person who is in the
+list already.
+
 To change the list, open Settings and look for People you invite to events. Type an e-mail
 address and press Enter to add a person. Choose the cross on a person to remove them.
 

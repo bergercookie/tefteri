@@ -17,6 +17,11 @@ FakeApi _api({List<String> invitees = _invitees}) => plannerApi(extra: {
         'default_event_container_id': null,
         'event_invitees': invitees,
       },
+      'PATCH /me/settings': {
+        'random_time_on_date_drop': false,
+        'default_event_container_id': null,
+        'event_invitees': [...invitees, 'new@example.com'],
+      },
       'POST /calendar/entries': {
         'id': 'new',
         'connection_id': 'c1',
@@ -95,6 +100,74 @@ void main() {
     expect(
         (api.where('POST /calendar/entries').single.data! as Map)['attendees'],
         ['kim@example.org']);
+  });
+
+  Future<void> typeGuest(WidgetTester tester, String address) async {
+    final field = find.byKey(const Key('new-event-custom-field'));
+    await tester.ensureVisible(field);
+    await tester.enterText(field, address);
+    await tester.tap(find.byKey(const Key('new-event-custom-add')));
+    await tester.pump();
+  }
+
+  testWidgets(
+      'a new person is invited, and after the event the app asks to '
+      'save them', (tester) async {
+    final api = _api();
+    await _openFromButton(tester, api);
+    await tester.enterText(find.byKey(const Key('new-event-title')), 'Plan');
+    await typeGuest(tester, 'new@example.com');
+    expect(find.byKey(const Key('new-event-custom-new@example.com')),
+        findsOneWidget);
+    await tester.tap(find.byKey(const Key('new-event-create')));
+    await tester.pumpAndSettle();
+    expect(
+        (api.where('POST /calendar/entries').single.data! as Map)['attendees'],
+        ['new@example.com']);
+    // The pop-up is closed and nothing is saved until the user says so.
+    expect(find.byKey(const Key('new-event-dialog')), findsNothing);
+    expect(find.byKey(const Key('save-invitees-dialog')), findsOneWidget);
+    expect(api.where('PATCH /me/settings'), isEmpty);
+    await tester.tap(find.byKey(const Key('save-invitees-yes')));
+    await tester.pumpAndSettle();
+    expect(api.where('PATCH /me/settings').single.data, {
+      'event_invitees': [..._invitees, 'new@example.com']
+    });
+    expect(find.byKey(const Key('save-invitees-dialog')), findsNothing);
+  });
+
+  testWidgets('Not now keeps the setting as it was', (tester) async {
+    final api = _api();
+    await _openFromButton(tester, api);
+    await tester.enterText(find.byKey(const Key('new-event-title')), 'Plan');
+    await typeGuest(tester, 'new@example.com');
+    await tester.tap(find.byKey(const Key('new-event-create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-invitees-no')));
+    await tester.pumpAndSettle();
+    expect(api.where('PATCH /me/settings'), isEmpty);
+  });
+
+  testWidgets(
+      'an address that is no address is refused, a standard one is '
+      'ticked and not asked about', (tester) async {
+    final api = _api();
+    await _openFromButton(tester, api);
+    await tester.enterText(find.byKey(const Key('new-event-title')), 'Plan');
+    await typeGuest(tester, 'not an address');
+    expect(find.textContaining('Type an e-mail address'), findsOneWidget);
+    await typeGuest(tester, 'SAM@example.com');
+    expect(find.byKey(const Key('new-event-custom-SAM@example.com')),
+        findsNothing);
+    expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.byKey(const Key('new-event-invitee-sam@example.com')))
+            .value,
+        isTrue);
+    await tester.tap(find.byKey(const Key('new-event-create')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('save-invitees-dialog')), findsNothing);
   });
 
   testWidgets('with no standard invitees the pop-up points to the settings',
