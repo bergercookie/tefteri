@@ -132,7 +132,10 @@ class _SaveInviteesDialogState extends State<_SaveInviteesDialog> {
   @override
   Widget build(BuildContext context) {
     final many = widget.addresses.length > 1;
-    return AlertDialog(
+    // Text in a dialog that a click closes is not selectable: with the app-wide
+    // selection area, closing it could turn the page gray in the browser.
+    return SelectionContainer.disabled(
+        child: AlertDialog(
       key: const Key('save-invitees-dialog'),
       title: Text(many ? 'Save these people?' : 'Save this person?'),
       content: Column(
@@ -174,7 +177,7 @@ class _SaveInviteesDialogState extends State<_SaveInviteesDialog> {
           child: const Text('Save'),
         ),
       ],
-    );
+    ));
   }
 }
 
@@ -361,7 +364,8 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
     actions.refresh();
     messenger.showSnackBar(SnackBar(
       key: const Key('new-event-created'),
-      content: Text('Event added to ${calendar.name}.'),
+      content: SelectionContainer.disabled(
+          child: Text('Event added to ${calendar.name}.')),
     ));
     navigator.pop();
     // The pop-up is gone, so the question uses the navigator and the container
@@ -484,7 +488,8 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
           if (_canCreate) _create();
         },
       },
-      child: AlertDialog(
+      child: SelectionContainer.disabled(
+          child: AlertDialog(
         key: const Key('new-event-dialog'),
         title: const Text('New event'),
         content: SizedBox(
@@ -605,7 +610,7 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
             child: Text(_busy ? 'Adding...' : 'Add event'),
           ),
         ],
-      ),
+      )),
     );
   }
 
