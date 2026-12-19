@@ -122,6 +122,8 @@ class EntryPatch:
     end: datetime | None = None
     location: str | None = None
     description: str | None = None
+    attendees: tuple[str, ...] | None = None
+    """People to invite in addition to the ones who are invited already."""
 
 
 @dataclass(frozen=True)

@@ -240,10 +240,22 @@ class GoogleCalendarBackend:
             body["start"] = {"dateTime": patch.start.isoformat()}
         if patch.end is not None:
             body["end"] = {"dateTime": patch.end.isoformat()}
+        params: dict[str, str] = {}
+        if patch.attendees:
+            # Google replaces the whole list, so the people who are invited already are kept.
+            current = await self._call("GET", _path(calendar_id, event_id))
+            people = list(current.get("attendees", []))
+            known = {str(a.get("email", "")).lower() for a in people}
+            people += [
+                {"email": address} for address in patch.attendees if address.lower() not in known
+            ]
+            body["attendees"] = people
+            params["sendUpdates"] = "all"
         data = await self._call(
             "PATCH",
             _path(calendar_id, event_id),
             json=body,
+            params=params,
             headers={"If-Match": expected_version},
         )
         return self._entry(calendar_id, data)

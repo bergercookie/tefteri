@@ -293,6 +293,8 @@ class FakeCalendarBackend(_FakeBase):
         self.entries: dict[str, RemoteEntry] = {}
         self.drafts: list[EntryDraft] = []
         """Every event that was created, as it was asked for (with its attendees)."""
+        self.invited: dict[str, list[str]] = {}
+        """The people invited to each event after it was created, by remote id."""
         self.refused: set[str] = set()
         """Remote ids of calendars that the app answers with an error (like a 404)."""
 
@@ -349,6 +351,8 @@ class FakeCalendarBackend(_FakeBase):
         self._guard()
         current = self.entries[remote_id]
         self._check_version(current.version, expected_version)
+        if patch.attendees:
+            self.invited.setdefault(remote_id, []).extend(patch.attendees)
         updated = replace(
             current,
             title=patch.title if patch.title is not None else current.title,

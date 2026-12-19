@@ -426,6 +426,12 @@ to the list, so that you can tick them in the next event. Choose Not now to keep
 was. Tefteri saves nobody unless you choose Save. It does not ask about a person who is in the
 list already.
 
+You can also invite people after you made the event. Open the event and choose Edit. The pop-up
+Event shows the same list and the same field Invite someone else, below the description. People
+who are invited already stay invited; tefteri does not show them, it only adds the people that
+you tick or type. Choose Save, and the calendar app sends an invitation to each new person.
+Afterwards tefteri asks if you want to save a new person in the list, as with a new event.
+
 To change the list, open Settings and look for People you invite to events. Type an e-mail
 address and press Enter to add a person. Choose the cross on a person to remove them.
 

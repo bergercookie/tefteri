@@ -18,6 +18,7 @@ import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import '../settings/planner_settings_card.dart';
+import 'invitee_picker.dart';
 import 'new_task_dialog.dart';
 import 'planner_providers.dart';
 
@@ -85,102 +86,6 @@ Future<void> showNewEventDialog(BuildContext context,
       builder: (_) => NewEventDialog(start: start, allDay: allDay),
     );
 
-/// Asks whether to keep the people that were typed for one event in the
-/// standard invitees. Nothing is saved unless the user says so.
-Future<void> _offerToSave(BuildContext context, ProviderContainer container,
-    List<String> addresses) async {
-  final chosen = await showDialog<List<String>>(
-    context: context,
-    builder: (_) => _SaveInviteesDialog(addresses: addresses),
-  );
-  if (chosen == null || chosen.isEmpty) return;
-  final api = container.read(planningApiProvider);
-  try {
-    final current = (await api.settings()).eventInvitees;
-    await api.updateSettings(eventInvitees: [...current, ...chosen]);
-  } on Object catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          key: const Key('save-invitees-failed'),
-          content: Text(apiErrorMessage(e))));
-    }
-    return;
-  } finally {
-    container.invalidate(userSettingsProvider);
-  }
-  if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        key: const Key('save-invitees-saved'),
-        content: Text(chosen.length == 1
-            ? '${chosen.single} is a standard invitee now.'
-            : '${chosen.length} people are standard invitees now.')));
-  }
-}
-
-class _SaveInviteesDialog extends StatefulWidget {
-  const _SaveInviteesDialog({required this.addresses});
-
-  final List<String> addresses;
-
-  @override
-  State<_SaveInviteesDialog> createState() => _SaveInviteesDialogState();
-}
-
-class _SaveInviteesDialogState extends State<_SaveInviteesDialog> {
-  late final Set<String> _keep = {...widget.addresses};
-
-  @override
-  Widget build(BuildContext context) {
-    final many = widget.addresses.length > 1;
-    // Text in a dialog that a click closes is not selectable: with the app-wide
-    // selection area, closing it could turn the page gray in the browser.
-    return SelectionContainer.disabled(
-        child: AlertDialog(
-      key: const Key('save-invitees-dialog'),
-      title: Text(many ? 'Save these people?' : 'Save this person?'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(many
-              ? 'You invited them to the event. Save them as standard '
-                  'invitees to tick them in the next event.'
-              : 'You invited this person to the event. Save them as a '
-                  'standard invitee to tick them in the next event.'),
-          for (final a in widget.addresses)
-            CheckboxListTile(
-              key: Key('save-invitee-$a'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(a),
-              value: _keep.contains(a),
-              onChanged: (v) =>
-                  setState(() => v == true ? _keep.add(a) : _keep.remove(a)),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          key: const Key('save-invitees-no'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Not now'),
-        ),
-        FilledButton(
-          key: const Key('save-invitees-yes'),
-          onPressed: _keep.isEmpty
-              ? null
-              : () => Navigator.of(context).pop([
-                    for (final a in widget.addresses)
-                      if (_keep.contains(a)) a
-                  ]),
-          child: const Text('Save'),
-        ),
-      ],
-    ));
-  }
-}
-
 /// Lengths that the button next to the length field offers.
 const List<Duration> eventLengthPresets = [
   Duration(minutes: 15),
@@ -220,15 +125,9 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
   final _length = TextEditingController(text: '1h');
   EventCalendar? _calendar;
 
-  /// The standard invitees that the user ticked. Nobody is ticked at first: an
-  /// invitation is sent to a person, so the user picks each one.
-  final Set<String> _invited = {};
-
-  /// People that the user typed for this event only, in the order typed. They
-  /// are invited. After the event is added, tefteri offers to save them.
-  final List<String> _custom = [];
-  final _customField = TextEditingController();
-  String? _customProblem;
+  /// Who is invited. Nobody is ticked at first: an invitation is sent to a
+  /// person, so the user picks each one.
+  final _invitees = InviteeSelection();
   late bool _allDay = widget.allDay;
   bool _busy = false;
   String? _error;
@@ -236,7 +135,7 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
   @override
   void dispose() {
     _title.dispose();
-    _customField.dispose();
+    _invitees.dispose();
     _location.dispose();
     _day.dispose();
     _time.dispose();
@@ -317,8 +216,11 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
     final calendar = _calendar;
     final from = _startValue;
     if (calendar == null || from == null || !_canCreate) return;
-    _addCustom(); // an address that was typed but not added yet
-    if (_customProblem != null) return;
+    final standardNow =
+        ref.read(userSettingsProvider).valueOrNull?.eventInvitees ??
+            const <String>[];
+    _invitees.addTyped(standardNow); // an address that was typed, not added yet
+    if (_invitees.problem != null) return;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context);
@@ -336,21 +238,15 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
     });
     try {
       await ref.read(planningApiProvider).createEntry(
-        connectionId: calendar.connectionId,
-        containerId: calendar.containerId,
-        title: _title.text.trim(),
-        start: start,
-        end: end,
-        allDay: _allDay,
-        location: _location.text.trim(),
-        attendees: [
-          for (final a
-              in ref.read(userSettingsProvider).valueOrNull?.eventInvitees ??
-                  const <String>[])
-            if (_invited.contains(a)) a,
-          ..._custom,
-        ],
-      );
+            connectionId: calendar.connectionId,
+            containerId: calendar.containerId,
+            title: _title.text.trim(),
+            start: start,
+            end: end,
+            allDay: _allDay,
+            location: _location.text.trim(),
+            attendees: _invitees.attendees(standardNow),
+          );
     } on Object catch (e) {
       if (mounted) {
         setState(() {
@@ -370,46 +266,10 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
     navigator.pop();
     // The pop-up is gone, so the question uses the navigator and the container
     // that outlive it.
-    final known = {
-      for (final a
-          in container.read(userSettingsProvider).valueOrNull?.eventInvitees ??
-              const <String>[])
-        a.toLowerCase(),
-    };
-    final fresh = [
-      for (final a in _custom)
-        if (!known.contains(a.toLowerCase())) a,
-    ];
-    if (fresh.isNotEmpty && rootContext.mounted) {
-      await _offerToSave(rootContext, container, fresh);
+    if (rootContext.mounted) {
+      await offerToSaveInvitees(
+          rootContext, container, _invitees.notStandard(standardNow));
     }
-  }
-
-  /// Adds the typed address to this event. It does not save it to the settings.
-  void _addCustom() {
-    final text = _customField.text.trim();
-    if (text.isEmpty) return;
-    if (!isEmailAddress(text)) {
-      setState(() =>
-          _customProblem = 'Type an e-mail address, such as sam@example.com');
-      return;
-    }
-    setState(() {
-      _customProblem = null;
-      _customField.clear();
-      final lower = text.toLowerCase();
-      final standard =
-          ref.read(userSettingsProvider).valueOrNull?.eventInvitees ??
-              const <String>[];
-      final standardMatch =
-          standard.where((a) => a.toLowerCase() == lower).toList();
-      if (standardMatch.isNotEmpty) {
-        // Already a standard invitee: tick the box instead of a second entry.
-        _invited.add(standardMatch.first);
-      } else if (!_custom.any((a) => a.toLowerCase() == lower)) {
-        _custom.add(text);
-      }
-    });
   }
 
   /// A text field for typed input, with a button that opens a picker.
@@ -593,7 +453,8 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Place'),
                 ),
-                _invitees(),
+                InviteePicker(
+                    selection: _invitees, busy: _busy, keyPrefix: 'new-event'),
               ],
             ),
           ),
@@ -611,96 +472,6 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
           ),
         ],
       )),
-    );
-  }
-
-  /// The people that the user usually invites, one tick box for each. Tab
-  /// moves to a box and Space ticks it.
-  Widget _invitees() {
-    final text = Theme.of(context).textTheme;
-    final people = ref.watch(userSettingsProvider).valueOrNull?.eventInvitees ??
-        const <String>[];
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.md),
-      child: Column(
-        key: const Key('new-event-invitees'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Invite', style: text.labelLarge),
-          if (people.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.xs),
-              child: Text(
-                'No standard invitees yet. Add the people that you often '
-                'invite in Settings.',
-                key: const Key('new-event-no-invitees'),
-                style: text.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            )
-          else
-            for (final a in people)
-              CheckboxListTile(
-                key: Key('new-event-invitee-$a'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(a),
-                value: _invited.contains(a),
-                onChanged: _busy
-                    ? null
-                    : (v) => setState(
-                        () => v == true ? _invited.add(a) : _invited.remove(a)),
-              ),
-          for (final a in _custom)
-            CheckboxListTile(
-              key: Key('new-event-custom-$a'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(a),
-              subtitle: const Text('Only for this event'),
-              value: true,
-              onChanged:
-                  _busy ? null : (_) => setState(() => _custom.remove(a)),
-            ),
-          TextField(
-            key: const Key('new-event-custom-field'),
-            controller: _customField,
-            enabled: !_busy,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(
-              isDense: true,
-              labelText: 'Invite someone else',
-              hintText: 'sam@example.com',
-              errorText: _customProblem,
-              suffixIcon: IconButton(
-                key: const Key('new-event-custom-add'),
-                tooltip: 'Add to this event',
-                icon: const Icon(Icons.add),
-                onPressed: _busy ? null : _addCustom,
-              ),
-            ),
-            onChanged: (_) {
-              if (_customProblem != null) setState(() => _customProblem = null);
-            },
-            onSubmitted: (_) => _addCustom(),
-          ),
-          if (_invited.length + _custom.length > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.xs),
-              child: Text(
-                _invited.length + _custom.length == 1
-                    ? 'The calendar app sends an invitation to 1 person.'
-                    : 'The calendar app sends an invitation to '
-                        '${_invited.length + _custom.length} people.',
-                key: const Key('new-event-invite-note'),
-                style: text.bodySmall,
-              ),
-            ),
-        ],
-      ),
     );
   }
 

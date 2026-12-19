@@ -220,3 +220,31 @@ async def test_an_event_cannot_end_before_it_starts_and_an_all_day_event_keeps_i
         json={"title": "Public holiday", "description": "Office closed"},
     )
     assert renamed.status_code == 200 and renamed.json()["title"] == "Public holiday"
+
+
+async def test_people_can_be_invited_to_an_event_after_it_was_created(
+    api: AsyncClient, world: FakeWorld
+) -> None:
+    ids = await _ready(api)
+    r = await api.post(
+        f"{V1}/calendar/entries",
+        json={
+            "connection_id": ids["google_calendar"],
+            "title": "Planning",
+            "start": "2026-11-02T15:00:00+00:00",
+            "end": "2026-11-02T16:00:00+00:00",
+        },
+    )
+    entry_id = r.json()["id"]
+    edited = await api.patch(
+        f"{V1}/calendar/entries/{entry_id}",
+        json={"attendees": ["sam@example.com", "Sam@example.com", "kim@example.org"]},
+    )
+    assert edited.status_code == 200, edited.text
+    assert list(world.calendars["default"].invited.values()) == [
+        ["sam@example.com", "kim@example.org"]
+    ]
+    # Nothing else changed, and a text that is not an address is refused.
+    assert edited.json()["title"] == "Planning"
+    bad = await api.patch(f"{V1}/calendar/entries/{entry_id}", json={"attendees": ["nope"]})
+    assert bad.status_code == 422, bad.text

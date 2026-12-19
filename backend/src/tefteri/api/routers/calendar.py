@@ -48,6 +48,8 @@ class EntryPatch(BaseModel):
     end: datetime | None = None
     location: str | None = None
     description: str | None = Field(default=None, max_length=8000)
+    attendees: list[str] | None = Field(default=None, max_length=200)
+    """E-mail addresses of people to invite. Those who are invited already stay invited."""
 
 
 @router.get("/calendar")

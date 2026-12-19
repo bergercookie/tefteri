@@ -258,3 +258,29 @@ async def test_the_color_that_the_user_chose_is_read_with_each_calendar(
         ("No color", None),
         ("Odd", None),  # anything but #rrggbb is left out
     ]
+
+
+@respx.mock
+async def test_inviting_people_to_an_event_keeps_the_people_who_are_invited(
+    backend: GoogleCalendarBackend,
+) -> None:
+    import json
+
+    token_route()
+    respx.get(f"{API}/calendars/{CAL}/events/e1").respond(
+        json=event(attendees=[{"email": "Sam@example.com", "responseStatus": "accepted"}])
+    )
+    patch = respx.patch(f"{API}/calendars/{CAL}/events/e1").respond(json=event())
+    await backend.update_entry(
+        join_id(CAL, "e1"),
+        EntryPatch(attendees=("sam@example.com", "kim@example.org")),
+        '"1"',
+    )
+    request = patch.calls[0].request
+    assert json.loads(request.content) == {
+        "attendees": [
+            {"email": "Sam@example.com", "responseStatus": "accepted"},
+            {"email": "kim@example.org"},
+        ]
+    }
+    assert request.url.params["sendUpdates"] == "all"

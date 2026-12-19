@@ -146,15 +146,20 @@ class CalendarService:
         end: datetime | None = None,
         location: str | None = None,
         description: str | None = None,
+        attendees: list[str] | None = None,
     ) -> CalendarEntry:
-        """Change an entry. Remote fields go to the app first."""
+        """Change an entry. Remote fields go to the app first.
+
+        ``attendees`` are invited in addition to the people who are invited already.
+        """
         await self._ensure_writable(db, entry)
+        invite = tuple(clean_invitees(attendees)) if attendees else None
         if entry.all_day and (start is not None or end is not None):
             raise Invalid("The time of an all-day event cannot be changed here.")
         moves = start is not None or end is not None
         if moves and to_utc(end or entry.end) <= to_utc(start or entry.start):
             raise Invalid("end must be after start")
-        if any(v is not None for v in (title, start, end, location, description)):
+        if invite or any(v is not None for v in (title, start, end, location, description)):
             connection = await self._connection_of(db, user_id, entry)
             try:
                 remote = await guard(
@@ -167,6 +172,7 @@ class CalendarService:
                             end=end,
                             location=location,
                             description=description,
+                            attendees=invite,
                         ),
                         entry.remote_version,
                     ),

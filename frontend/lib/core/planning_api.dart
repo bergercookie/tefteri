@@ -240,7 +240,8 @@ class PlanningApi {
       });
 
   /// `PATCH /calendar/entries/{id}` with the fields that changed. A field that
-  /// is null is left as it is. The server refuses a time for an all-day event
+  /// is null is left as it is. [attendees] are invited in addition to the people
+  /// who are invited already. The server refuses a time for an all-day event
   /// and an end that is not after the start.
   Future<void> updateEntry(
     String id, {
@@ -249,8 +250,10 @@ class PlanningApi {
     DateTime? end,
     String? location,
     String? description,
+    List<String> attendees = const [],
   }) =>
       _dio.patch<Object?>('/calendar/entries/$id', data: {
+        if (attendees.isNotEmpty) 'attendees': attendees,
         if (title != null) 'title': title,
         if (start != null) 'start': start.toUtc().toIso8601String(),
         if (end != null) 'end': end.toUtc().toIso8601String(),

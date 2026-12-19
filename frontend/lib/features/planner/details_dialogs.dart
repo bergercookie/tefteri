@@ -15,6 +15,7 @@ import '../../core/reminder_text.dart';
 import '../../theme/theme.dart';
 import '../daily/daily_providers.dart' show dailyClockProvider;
 import '../settings/planner_settings_card.dart' show userSettingsProvider;
+import 'invitee_picker.dart';
 import 'picker_field.dart';
 import 'planner_providers.dart';
 import 'shared_events.dart';
@@ -760,8 +761,18 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
   bool get _editable => !_event.readOnly;
   bool get _timed => !_event.allDay && _event.start != null;
 
+  /// People to invite now, in addition to those who are invited already.
+  final _invitees = InviteeSelection();
+
+  @override
+  void initState() {
+    super.initState();
+    _invitees.addListener(() => setState(() {}));
+  }
+
   @override
   void dispose() {
+    _invitees.dispose();
     for (final c in [
       _title,
       _day,
@@ -809,7 +820,10 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
       !_busy &&
       _title.text.trim().isNotEmpty &&
       _timeOk &&
-      (_textChanged || _timeChanged);
+      (_textChanged || _timeChanged || _invitees.count > 0 || _typedInvitee);
+
+  /// An address was typed in Invite someone else and not added yet.
+  bool get _typedInvitee => _invitees.field.text.trim().isNotEmpty;
 
   bool get _showFormatted =>
       !_editingHtml &&
@@ -868,6 +882,14 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
     final navigator = Navigator.of(context);
     final actions = ref.read(plannerActionsProvider);
     final api = ref.read(planningApiProvider);
+    final container = ProviderScope.containerOf(context);
+    final rootContext = navigator.context;
+    final standard =
+        ref.read(userSettingsProvider).valueOrNull?.eventInvitees ??
+            const <String>[];
+    _invitees.addTyped(standard); // an address that was typed, not added yet
+    if (_invitees.problem != null) return;
+    final invite = _invitees.attendees(standard);
     final start = _timeChanged ? _newStart : null;
     final end = start?.add(_lengthValue!);
     setState(() {
@@ -886,6 +908,7 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
         description: _description.text != (_event.description ?? '')
             ? _description.text
             : null,
+        attendees: invite,
       );
     } on Object catch (e) {
       if (mounted) {
@@ -898,6 +921,10 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
     }
     actions.refresh();
     navigator.pop();
+    if (rootContext.mounted) {
+      await offerToSaveInvitees(
+          rootContext, container, _invitees.notStandard(standard));
+    }
   }
 
   /// Asks, and then deletes the event in the calendar app. An event cannot be brought back, so
@@ -1185,6 +1212,15 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
                 ),
                 gap,
                 _descriptionField(text),
+                if (_editable)
+                  InviteePicker(
+                    selection: _invitees,
+                    busy: _busy,
+                    keyPrefix: 'event-edit',
+                    note: 'People who are invited already stay invited. '
+                        'The calendar app sends an invitation to the people '
+                        'that you add here.',
+                  ),
                 gap,
                 const _Row('Type', 'Calendar event', 'type'),
                 if (_event.calendarNames.isNotEmpty)

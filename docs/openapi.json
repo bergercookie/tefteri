@@ -2257,6 +2257,21 @@
       "EntryPatch": {
         "description": "Partial entry update.",
         "properties": {
+          "attendees": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendees"
+          },
           "description": {
             "anyOf": [
               {
