@@ -78,6 +78,12 @@ Tefteri keeps the widths and uses them the next time you open it. The sidebar is
 wide. The task list is 260 to 640 pixels wide, and it always leaves room for the calendar. The
 sidebar has a line to drag only when the window is wide enough to show the names of the views.
 
+## Open a view in a new window
+
+Hold Ctrl and click a view in the sidebar, for example Planner or Weekly. The browser opens the
+view in a new window or tab, and the window that you used stays on the view that it showed. This
+works in the browser only.
+
 ## Move to today
 
 Choose Today at the top of the calendar to go to today. The calendar scrolls to the current time.

@@ -2,6 +2,7 @@
 /// button.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,8 @@ import '../features/add/add_menu.dart';
 import '../features/settings/sync_controller.dart';
 import '../theme/theme.dart';
 import 'auth_controller.dart';
+import 'control_key.dart';
+import 'open_url.dart';
 import 'pane_widths.dart';
 import 'shortcuts/app_shortcuts.dart';
 import 'shortcuts/keymap.dart';
@@ -242,6 +245,16 @@ class _Header extends ConsumerWidget {
 
 /// The list of views, Admin settings and Sign out. Used by the rail (compact
 /// or [extended]) and, always extended, by the drawer.
+/// Tells if Ctrl and a click on a view may open it in a new window. That is
+/// only possible in the browser. Tests replace it.
+@visibleForTesting
+bool Function() viewsOpenInNewWindow = () => kIsWeb;
+
+/// The address of the view at [path] in the app that runs now.
+@visibleForTesting
+Uri viewUrl(String path) =>
+    Uri.base.removeFragment().replace(query: '', fragment: path);
+
 class _NavPanel extends ConsumerWidget {
   const _NavPanel({required this.extended, this.onRail = false});
 
@@ -266,6 +279,13 @@ class _NavPanel extends ConsumerWidget {
           selected: _isCurrent(current, path),
           extended: extended,
           onTap: () {
+            // Ctrl and a click open the view in a new browser window, like a
+            // link. The browser app has no link here, so the shell does it.
+            ControlKey.watch();
+            if (viewsOpenInNewWindow() && ControlKey.heldRecently) {
+              ref.read(openUrlProvider)(viewUrl(path));
+              return;
+            }
             if (!onRail) Navigator.of(context).pop();
             context.go(path);
           },
