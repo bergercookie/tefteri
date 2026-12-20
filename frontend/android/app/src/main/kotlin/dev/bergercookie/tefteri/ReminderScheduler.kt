@@ -26,7 +26,15 @@ object ReminderScheduler {
     const val ACTION_SYNC = "dev.bergercookie.tefteri.reminders.SYNC"
     const val ACTION_SHOW = "dev.bergercookie.tefteri.reminders.SHOW"
     const val ACTION_TASK = "dev.bergercookie.tefteri.reminders.TASK"
-    const val CHANNEL = "reminders"
+
+    /** The channel of the tasks that are due. */
+    const val CHANNEL_TASKS = "task-reminders"
+
+    /** The channel of the calendar events. */
+    const val CHANNEL_EVENTS = "event-reminders"
+
+    /** The channel of the weekly, monthly and annual reviews (the first channel, so it keeps its name). */
+    const val CHANNEL_REVIEWS = "reminders"
 
     private const val PREFS = "tefteri_reminders"
     private const val SCHEDULED = "scheduled"
@@ -246,17 +254,29 @@ object ReminderScheduler {
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
     }
 
+    /** The channel of [item]: tasks, calendar events, or the reviews. */
+    fun channelOf(item: ReminderItem): String =
+        when (item.kind) {
+            "task" -> CHANNEL_TASKS
+            "event" -> CHANNEL_EVENTS
+            else -> CHANNEL_REVIEWS
+        }
+
     /** Shows the notification of [item]. [note] is a line under the text, for a button that failed. */
     fun show(context: Context, item: ReminderItem, note: String? = null) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = channelOf(item)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL,
-                    context.getString(R.string.reminders_channel),
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply { description = context.getString(R.string.reminders_channel_description) },
-            )
+            for ((id, name, description) in listOf(
+                Triple(CHANNEL_TASKS, R.string.reminders_channel_tasks, R.string.reminders_channel_tasks_description),
+                Triple(CHANNEL_EVENTS, R.string.reminders_channel_events, R.string.reminders_channel_events_description),
+                Triple(CHANNEL_REVIEWS, R.string.reminders_channel_reviews, R.string.reminders_channel_reviews_description),
+            )) {
+                manager.createNotificationChannel(
+                    NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_HIGH)
+                        .apply { this.description = context.getString(description) },
+                )
+            }
         }
         val open = Intent(Intent.ACTION_VIEW, Uri.parse("tefteri://app${item.link}"))
             .setClass(context, MainActivity::class.java)
@@ -268,7 +288,7 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CHANNEL)
+            Notification.Builder(context, channel)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
@@ -293,6 +313,8 @@ object ReminderScheduler {
             .setContentIntent(tap)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
+            // Tasks and events pile up in separate stacks.
+            .setGroup(channel)
             .setWhen(item.fireAt)
             .build()
         // The same id replaces a notification that is there, so a reminder never shows twice.

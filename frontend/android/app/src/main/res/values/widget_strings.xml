@@ -47,6 +47,10 @@
     <string name="reminder_failed_server">⚠️ Could not reach the server. Try again.</string>
     <string name="reminder_failed_sign_in">⚠️ Open Tefteri and sign in, then try again.</string>
     <string name="reminder_failed_no_due_date">⚠️ This task has no due date to move.</string>
-    <string name="reminders_channel">Reminders</string>
-    <string name="reminders_channel_description">Tasks that are due, calendar events and the weekly, monthly and annual reviews</string>
+    <string name="reminders_channel_tasks">Task reminders</string>
+    <string name="reminders_channel_tasks_description">Tasks that are due</string>
+    <string name="reminders_channel_events">Calendar event reminders</string>
+    <string name="reminders_channel_events_description">Calendar events that start soon</string>
+    <string name="reminders_channel_reviews">Review reminders</string>
+    <string name="reminders_channel_reviews_description">The weekly, monthly and annual reviews</string>
 </resources>
