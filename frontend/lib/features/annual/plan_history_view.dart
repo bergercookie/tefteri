@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import 'annual_controller.dart';
@@ -18,7 +19,7 @@ Future<void> showPlanHistory(BuildContext context,
         {required int year,
         required AnnualPlan plan,
         Future<void> Function(String batchId)? onUndo}) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) => PlanHistoryView(year: year, plan: plan, onUndo: onUndo),
     );

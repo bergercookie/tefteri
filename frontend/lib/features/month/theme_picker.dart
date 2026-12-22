@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import '../projects/projects_api.dart';
 import '../projects/projects_models.dart';
@@ -86,7 +87,7 @@ class _ThemePickerState extends ConsumerState<ThemePicker> {
               (connection.name, project),
       ];
       if (!mounted) return;
-      final selected = await showDialog<ClassifiedProject>(
+      final selected = await showAppDialog<ClassifiedProject>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Label a project as theme'),
@@ -135,7 +136,7 @@ class _ThemePickerState extends ConsumerState<ThemePicker> {
     }
     final connection = picker.taskConnections.first;
     var themeName = '';
-    final result = await showDialog<String>(
+    final result = await showAppDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Create a theme'),

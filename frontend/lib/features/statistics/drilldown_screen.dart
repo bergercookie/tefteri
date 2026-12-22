@@ -5,10 +5,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/periods.dart';
 import '../../core/planning_models.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
-import '../../core/periods.dart';
 import '../weekly/weekly_widgets.dart';
 import 'category_style.dart';
 import 'category_task_list.dart';

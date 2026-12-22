@@ -4,8 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../theme/palette.dart';
-import 'calendar_color.dart';
 import '../theme/tokens.dart';
+import 'calendar_color.dart';
 import 'work_mark.dart';
 
 /// The color of a project: the one that the user chose in the task app

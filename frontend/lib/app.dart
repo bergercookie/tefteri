@@ -5,33 +5,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'core/find.dart';
 import 'core/app_selection.dart';
 import 'core/auth_controller.dart';
+import 'core/find.dart';
 import 'core/shortcuts/app_shortcuts.dart';
-import 'theme/theme.dart';
 import 'features/admin/admin_settings_screen.dart';
+import 'features/admin/users_screen.dart';
 import 'features/annual/annual_screen.dart';
 import 'features/annual_review/annual_review_screen.dart';
-import 'features/admin/users_screen.dart';
 import 'features/auth/change_password_screen.dart';
 import 'features/auth/login_screen.dart';
-import 'features/planner/planner_screen.dart';
 import 'features/conflicts/conflicts_screen.dart';
 import 'features/daily/daily_screen.dart';
 import 'features/month/month_screen.dart';
 import 'features/month/review_screen.dart';
+import 'features/planner/planner_screen.dart';
 import 'features/projects/projects_screen.dart';
-import 'features/settings/device_zone_host.dart';
-import 'features/settings/reminder_sync_host.dart';
 import 'features/settings/checklists_screen.dart';
 import 'features/settings/connections_screen.dart';
+import 'features/settings/device_zone_host.dart';
+import 'features/settings/reminder_sync_host.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/statistics/drilldown_screen.dart';
 import 'features/statistics/open_drilldown_screen.dart';
 import 'features/trends/trends_screen.dart';
 import 'features/week/week_screen.dart';
 import 'features/weekly/weekly_screen.dart';
+import 'theme/theme.dart';
 
 /// Notifies the router whenever the sign-in state changes.
 final authRefreshProvider = Provider<Listenable>((ref) {

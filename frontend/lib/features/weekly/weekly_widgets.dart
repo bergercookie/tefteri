@@ -3,8 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../theme/theme.dart';
 import '../../core/periods.dart';
+import '../../theme/theme.dart';
 import 'weekly_api.dart';
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

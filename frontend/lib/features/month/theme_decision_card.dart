@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'month_api.dart';
 import 'month_models.dart';
@@ -64,7 +65,7 @@ class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
       final options = picker.themes
           .where((item) => item.projectId != widget.theme['project_id']);
       if (options.isEmpty) {
-        await showDialog<void>(
+        await showAppDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('No replacement theme available'),
@@ -80,7 +81,7 @@ class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
         );
         return;
       }
-      final picked = await showDialog<MonthTheme>(
+      final picked = await showAppDialog<MonthTheme>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Choose a replacement theme'),
@@ -120,7 +121,7 @@ class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
         '$replacementName will be suggested next month instead of ${theme['name']}.',
       _ => 'You can decide what to do with ${theme['name']} later.',
     };
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Confirm ${choice == 'later' ? 'decide later' : choice}'),

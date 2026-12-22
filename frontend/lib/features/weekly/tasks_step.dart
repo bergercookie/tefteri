@@ -2,13 +2,12 @@
 library;
 
 import 'package:flutter/material.dart';
-
-import '../../core/project_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/planning_models.dart';
-import '../planner/details_dialogs.dart';
+import '../../core/project_chip.dart';
 import '../../theme/theme.dart';
+import '../planner/details_dialogs.dart';
 import '../projects/work_tag.dart';
 import '../week/week_screen.dart';
 import 'inline_add_task.dart';

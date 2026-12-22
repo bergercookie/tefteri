@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'annual_api.dart';
 import 'annual_models.dart';
@@ -15,7 +16,7 @@ import 'annual_models.dart';
 /// theme the user chose to link instead, or null.
 Future<ThemeOption?> showCreateThemeDialog(
         BuildContext context, List<TaskConnection> connections) =>
-    showDialog<ThemeOption>(
+    showAppDialog<ThemeOption>(
       context: context,
       builder: (_) => CreateThemeDialog(connections: connections),
     );

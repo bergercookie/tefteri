@@ -43,3 +43,34 @@ class _AppSelectionState extends State<AppSelection> {
   @override
   Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
 }
+
+/// Like [showDialog], with the text selection of the app switched off inside
+/// the dialog.
+///
+/// A dialog that opens, closes and opens again while the mouse selects text
+/// under it can make Flutter's selection code fail with "Null check operator
+/// used on a null value", and the page turns gray. The text of a dialog is
+/// not worth that risk, so use this and not [showDialog] in the app.
+Future<T?> showAppDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  Color? barrierColor,
+  String? barrierLabel,
+  bool useSafeArea = true,
+  bool useRootNavigator = true,
+  RouteSettings? routeSettings,
+  Offset? anchorPoint,
+}) =>
+    showDialog<T>(
+      context: context,
+      builder: (context) =>
+          SelectionContainer.disabled(child: builder(context)),
+      barrierDismissible: barrierDismissible,
+      barrierColor: barrierColor,
+      barrierLabel: barrierLabel,
+      useSafeArea: useSafeArea,
+      useRootNavigator: useRootNavigator,
+      routeSettings: routeSettings,
+      anchorPoint: anchorPoint,
+    );

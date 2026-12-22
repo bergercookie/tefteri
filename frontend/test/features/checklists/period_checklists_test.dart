@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tefteri/features/annual_review/annual_review_screen.dart';
 import 'package:tefteri/features/month/month_screen.dart';
 import 'package:tefteri/features/weekly/weekly_api.dart';
 import 'package:tefteri/features/weekly/weekly_screen.dart';
-import 'package:tefteri/features/annual_review/annual_review_screen.dart';
 
 import '../../support/fake_api.dart';
-import '../weekly/weekly_fake.dart';
 import '../month/month_fake.dart';
+import '../weekly/weekly_fake.dart';
 
 Map<String, Object?> _list(
         String kind, String start, List<(String, bool)> items) =>

@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 
 /// Shows a server-calculated change effect before applying the change.
@@ -11,7 +12,7 @@ Future<bool> showFocusChangeDialog(
   required String kind,
   required Map<String, dynamic> effect,
 }) async =>
-    await showDialog<bool>(
+    await showAppDialog<bool>(
       context: context,
       builder: (context) => FocusChangeDialog(
         kind: kind,

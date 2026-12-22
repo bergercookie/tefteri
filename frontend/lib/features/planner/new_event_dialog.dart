@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/calendar_color.dart';
 import '../../core/event_calendars.dart';
 import '../../core/event_input.dart';
@@ -81,7 +82,7 @@ class _MenuRow extends StatelessWidget {
 /// Opens the pop-up that adds an event that starts at [start].
 Future<void> showNewEventDialog(BuildContext context,
         {required DateTime start, bool allDay = false}) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) => NewEventDialog(start: start, allDay: allDay),
     );

@@ -7,17 +7,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/open_url.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
+import '../projects/projects_api.dart';
+import '../projects/unsorted_card.dart';
 import 'calendar_choice.dart';
 import 'calendar_chooser_dialog.dart';
 import 'connection_dialog.dart';
 import 'connection_models.dart';
 import 'failure_card.dart';
 import 'planner_settings_card.dart';
-import '../projects/projects_api.dart';
-import '../projects/unsorted_card.dart';
 import 'sync_controller.dart';
 
 /// Formats a sync time for display, for example `2026-11-01 09:30`.
@@ -183,7 +184,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   }
 
   Future<void> _add() async {
-    final body = await showDialog<Map<String, Object?>>(
+    final body = await showAppDialog<Map<String, Object?>>(
       context: context,
       builder: (_) => const ConnectionDialog(),
     );
@@ -206,7 +207,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   }
 
   Future<void> _edit(Connection c) async {
-    final body = await showDialog<Map<String, Object?>>(
+    final body = await showAppDialog<Map<String, Object?>>(
       context: context,
       builder: (_) => ConnectionDialog(initial: c),
     );
@@ -224,7 +225,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   }
 
   Future<void> _remove(Connection c) async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('remove-dialog'),
@@ -358,7 +359,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
       return;
     }
     if (!mounted) return;
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),

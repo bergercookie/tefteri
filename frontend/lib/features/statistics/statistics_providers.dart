@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
-import '../../core/planning_models.dart';
 import '../../core/periods.dart';
+import '../../core/planning_models.dart';
 import 'statistics_api.dart';
 import 'statistics_models.dart';
 

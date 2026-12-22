@@ -8,20 +8,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/pane_widths.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../core/shell.dart';
-import '../settings/sync_controller.dart';
 import '../add/add_menu.dart';
 import '../daily/daily_note_button.dart';
+import '../settings/sync_controller.dart';
 import 'calendar_pane.dart';
 import 'details_dialogs.dart';
+import 'new_task_dialog.dart';
 import 'planner_providers.dart';
 import 'planner_span.dart';
-import 'planner_visibility.dart';
 import 'planner_views_dialog.dart';
-import 'new_task_dialog.dart';
+import 'planner_visibility.dart';
 import 'schedule_dialog.dart';
 import 'task_pane.dart';
 
@@ -400,7 +401,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     final initial = task.scheduledStart != null
         ? base
         : DateTime(base.year, base.month, base.day, defaultScheduleHour);
-    final picked = await showDialog<DateTime>(
+    final picked = await showAppDialog<DateTime>(
       context: context,
       builder: (_) => ScheduleDialog(days: days, initial: initial),
     );

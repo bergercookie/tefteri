@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/planning_api.dart';
 import '../../theme/theme.dart';
 import '../settings/planner_settings_card.dart';
@@ -221,7 +222,7 @@ class InviteePicker extends ConsumerWidget {
 Future<void> offerToSaveInvitees(BuildContext context,
     ProviderContainer container, List<String> addresses) async {
   if (addresses.isEmpty) return;
-  final chosen = await showDialog<List<String>>(
+  final chosen = await showAppDialog<List<String>>(
     context: context,
     builder: (_) => _SaveInviteesDialog(addresses: addresses),
   );

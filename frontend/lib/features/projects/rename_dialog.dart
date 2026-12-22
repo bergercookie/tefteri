@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_selection.dart';
 import 'projects_api.dart';
 import 'projects_models.dart';
 
@@ -260,7 +261,7 @@ Future<bool> createTheme(BuildContext context, WidgetRef ref) async {
     return false;
   }
   if (!context.mounted) return false;
-  final done = await showDialog<bool>(
+  final done = await showAppDialog<bool>(
     context: context,
     builder: (_) => CreateThemeDialog(
       connections: connections,

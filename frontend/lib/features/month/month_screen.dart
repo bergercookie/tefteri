@@ -6,12 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
+import '../../core/periods.dart';
 import '../../core/planning_models.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../checklists/checklist_panel.dart';
 import '../projects/term_hint.dart';
-import '../../core/periods.dart';
 import 'earlier_format_view.dart';
 import 'focus_change_dialog.dart';
 import 'focus_history_sheet.dart';
@@ -139,7 +140,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
   Future<void> _openPicker(MonthPlan plan) async {
     final savedCurrent = plan.focusKnown && plan.state == 'current';
     final selected = <MonthTheme>[];
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (context) => Dialog(
         child: ConstrainedBox(
@@ -180,7 +181,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
 
   Future<void> _swapTheme(MonthPlan plan, Map<String, Object?> entry) async {
     MonthTheme? selected;
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (context) => Dialog(
         child: ConstrainedBox(
@@ -310,7 +311,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
       final preview = await api.saveFocus(_month, entries, dryRun: true);
       if (!mounted) return;
       final effect = monthJsonMap(preview['effect']);
-      final accepted = await showDialog<bool>(
+      final accepted = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Save this month’s focus?'),

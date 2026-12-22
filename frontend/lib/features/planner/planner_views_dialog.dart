@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/calendar_color.dart';
 import '../../theme/theme.dart';
 import '../settings/calendar_choice.dart';
@@ -14,7 +15,8 @@ import '../settings/sync_controller.dart';
 import 'planner_visibility.dart';
 
 /// Opens the dialog that shows or hides tasks, events and their single sources.
-Future<void> showPlannerViewsDialog(BuildContext context) => showDialog<void>(
+Future<void> showPlannerViewsDialog(BuildContext context) =>
+    showAppDialog<void>(
       context: context,
       builder: (_) => const PlannerViewsDialog(),
     );

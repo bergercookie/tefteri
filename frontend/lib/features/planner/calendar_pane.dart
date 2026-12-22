@@ -3,12 +3,11 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart'
-    show DragStartBehavior, DragUpdateDetails;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, DragUpdateDetails;
 import 'package:flutter/material.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';

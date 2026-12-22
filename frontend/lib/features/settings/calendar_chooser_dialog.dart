@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/calendar_color.dart';
 import '../../theme/theme.dart';
 import 'calendar_choice.dart';
@@ -17,7 +18,7 @@ Future<bool> showCalendarChooser(
   required String connectionId,
   String? name,
 }) async {
-  final saved = await showDialog<bool>(
+  final saved = await showAppDialog<bool>(
     context: context,
     builder: (_) =>
         CalendarChooserDialog(connectionId: connectionId, name: name),

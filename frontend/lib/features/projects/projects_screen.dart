@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../settings/sync_controller.dart';
@@ -178,7 +179,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Future<void> _rename(ProjectItem it) async {
     final ctrl = _ctrl;
     final p = it.project;
-    final done = await showDialog<bool>(
+    final done = await showAppDialog<bool>(
       context: context,
       builder: (_) => RenameDialog(
         currentName: p.name,
@@ -198,7 +199,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Future<void> _archive(ProjectItem it) async {
     final p = it.project;
     final canRestore = it.connection.canRestore;
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('project-archive-confirm'),

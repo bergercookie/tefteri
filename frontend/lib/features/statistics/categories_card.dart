@@ -7,12 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
+import '../../core/periods.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import '../projects/term_hint.dart';
 import '../projects/unsorted_card.dart';
 import '../settings/sync_controller.dart';
-import '../../core/periods.dart';
 import '../weekly/weekly_widgets.dart';
 import 'category_counts_row.dart';
 import 'drilldown_screen.dart';

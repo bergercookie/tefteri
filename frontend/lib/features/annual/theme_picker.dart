@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import '../projects/projects_api.dart';
 import '../projects/projects_models.dart';
@@ -21,7 +22,7 @@ import 'create_theme_dialog.dart';
 Future<List<ThemeOption>?> pickThemes(BuildContext context,
         {List<ThemeOption> selected = const [],
         bool startWithCreate = false}) =>
-    showDialog<List<ThemeOption>>(
+    showAppDialog<List<ThemeOption>>(
       context: context,
       builder: (_) => AnnualThemePicker(
           selected: selected, startWithCreate: startWithCreate),
@@ -88,7 +89,7 @@ class _AnnualThemePickerState extends ConsumerState<AnnualThemePicker> {
       ];
       if (!mounted) return;
       setState(() => _busy = false);
-      final chosen = await showDialog<ClassifiedProject>(
+      final chosen = await showAppDialog<ClassifiedProject>(
         context: context,
         builder: (context) => _LabelDialog(options: options),
       );

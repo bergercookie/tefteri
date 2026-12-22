@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../projects/effect_dialog.dart';
@@ -81,7 +82,7 @@ class _AnnualScreenState extends ConsumerState<AnnualScreen> {
         onUndo: () => _run(() => plan.undo(batch)));
   }
 
-  Future<void> _goalDialog({AnnualGoal? goal}) => showDialog<void>(
+  Future<void> _goalDialog({AnnualGoal? goal}) => showAppDialog<void>(
         context: context,
         builder: (_) => _GoalTitleDialog(
           initial: goal?.title ?? '',

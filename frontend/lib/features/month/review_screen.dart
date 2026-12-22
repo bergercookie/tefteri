@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../projects/term_hint.dart';
@@ -65,7 +66,7 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
   Future<void> _finish() async {
     final controller = ref.read(monthReviewProvider(widget.month).notifier);
     if (widget.review.stored) {
-      final confirmVersion = await showDialog<bool>(
+      final confirmVersion = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Save a new review version?'),
@@ -114,7 +115,7 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
     }
 
     if (neededLater.isNotEmpty) {
-      final continueLater = await showDialog<bool>(
+      final continueLater = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Decide later?'),
@@ -146,7 +147,7 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
       if (!mounted) return;
       final version = preview['will_create_version'];
       final effects = preview['effects'] as List? ?? const [];
-      final accepted = await showDialog<bool>(
+      final accepted = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           key: const Key('review-save-effect'),

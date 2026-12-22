@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_selection.dart';
 import 'projects_models.dart';
 
 /// How long the Undo snackbar stays. Undo stays on the screen's history
@@ -16,7 +17,7 @@ Future<bool> showEffectDialog(
   required String title,
   required LabelEffect effect,
 }) async {
-  final ok = await showDialog<bool>(
+  final ok = await showAppDialog<bool>(
     context: context,
     builder: (_) => EffectDialog(title: title, effect: effect),
   );

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import 'api_keys.dart';
@@ -88,7 +89,7 @@ class ApiKeysCard extends ConsumerWidget {
   }
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final name = await showDialog<String>(
+    final name = await showAppDialog<String>(
       context: context,
       builder: (_) => const _NameDialog(),
     );
@@ -98,7 +99,7 @@ class ApiKeysCard extends ConsumerWidget {
       final made = await ref.read(apiKeysApiProvider).create(name);
       ref.invalidate(apiKeysProvider);
       if (!context.mounted) return;
-      await showDialog<void>(
+      await showAppDialog<void>(
         context: context,
         builder: (_) => _NewKeyDialog(made: made),
       );
@@ -166,7 +167,7 @@ class _KeyRow extends ConsumerWidget {
 
   Future<void> _revoke(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('revoke-confirm'),

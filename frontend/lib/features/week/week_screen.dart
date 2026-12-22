@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/periods.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import '../period/period_page.dart';
-import '../../core/periods.dart';
 import '../statistics/categories_card.dart';
 import '../statistics/open_work_card.dart';
 import '../statistics/statistics_providers.dart';

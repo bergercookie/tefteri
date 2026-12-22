@@ -1,8 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dio/dio.dart';
 import 'package:tefteri/app.dart';
 import 'package:tefteri/core/api_client.dart';
 import 'package:tefteri/core/auth_controller.dart';
@@ -12,11 +12,11 @@ import 'package:tefteri/features/admin/users_screen.dart';
 import 'package:tefteri/features/annual/annual_screen.dart';
 import 'package:tefteri/features/auth/change_password_screen.dart';
 import 'package:tefteri/features/daily/daily_screen.dart';
+import 'package:tefteri/features/planner/planner_screen.dart';
 import 'package:tefteri/features/settings/checklists_screen.dart';
 import 'package:tefteri/features/settings/connections_screen.dart';
 import 'package:tefteri/features/settings/settings_screen.dart';
 import 'package:tefteri/features/statistics/drilldown_screen.dart';
-import 'package:tefteri/features/planner/planner_screen.dart';
 
 import 'support/fake_api.dart';
 

@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'annual_models.dart';
 import 'annual_term_hint.dart';
@@ -21,7 +22,7 @@ Future<RetireAnswer?> showRetireDialog(
   required RetireEffect effect,
   required bool goal,
 }) =>
-    showDialog<RetireAnswer>(
+    showAppDialog<RetireAnswer>(
       context: context,
       builder: (_) => RetireDialog(name: name, effect: effect, goal: goal),
     );
@@ -124,7 +125,7 @@ class _RetireDialogState extends State<RetireDialog> {
 /// confirms.
 Future<bool> showLinkEffectDialog(
         BuildContext context, LinkEffect effect) async =>
-    await showDialog<bool>(
+    await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('link-effect-dialog'),

@@ -7,14 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/periods.dart';
 import '../../theme/theme.dart';
 import 'annual_controller.dart';
 import 'annual_models.dart';
 
 /// Opens the list of old goals.
-Future<void> showLegacyGoals(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const LegacyGoalsView());
+Future<void> showLegacyGoals(BuildContext context) => showAppDialog<void>(
+    context: context, builder: (_) => const LegacyGoalsView());
 
 String _status(String s) => switch (s) {
       'done' => 'completed',

@@ -2,11 +2,10 @@
 library;
 
 import 'package:flutter/material.dart';
-
-import '../../core/project_chip.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/planning_models.dart';
+import '../../core/project_chip.dart';
 import '../../theme/theme.dart';
 import '../planner/details_dialogs.dart' show showTaskDetails;
 import 'cap_notice.dart';

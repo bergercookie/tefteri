@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'weekly_api.dart';
 import 'weekly_models.dart';
@@ -17,7 +18,7 @@ import 'weekly_widgets.dart';
 /// else null.
 Future<CloseResult?> showCloseDialog(BuildContext context,
         {required String milestoneId, required String name}) =>
-    showDialog<CloseResult>(
+    showAppDialog<CloseResult>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CloseDialog(milestoneId: milestoneId, name: name),
@@ -282,7 +283,7 @@ class _CloseDialogState extends ConsumerState<CloseDialog> {
 /// sent when the review is saved. [milestoneId] may be null for an old entry.
 Future<bool> showMarkDoneDialog(BuildContext context,
     {required String name, String? milestoneId}) async {
-  final ok = await showDialog<bool>(
+  final ok = await showAppDialog<bool>(
     context: context,
     builder: (_) => MarkDoneDialog(name: name, milestoneId: milestoneId),
   );

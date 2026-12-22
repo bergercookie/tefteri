@@ -3,11 +3,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tefteri/core/auth_controller.dart';
 import 'package:tefteri/core/find.dart';
 import 'package:tefteri/core/shortcuts/app_shortcuts.dart';
 import 'package:tefteri/core/shortcuts/keymap.dart';
-import 'package:go_router/go_router.dart';
 
 class _SignedIn extends AuthController {
   _SignedIn(super.ref) {

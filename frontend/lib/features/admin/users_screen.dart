@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import 'user_models.dart';
@@ -40,7 +41,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       });
 
   Future<void> _add() async {
-    final data = await showDialog<Map<String, Object?>>(
+    final data = await showAppDialog<Map<String, Object?>>(
       context: context,
       builder: (_) => const _AddUserDialog(),
     );
@@ -51,7 +52,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   }
 
   Future<void> _reset(AdminUser u) async {
-    final password = await showDialog<String>(
+    final password = await showAppDialog<String>(
       context: context,
       builder: (_) => _ResetPasswordDialog(username: u.username),
     );
@@ -64,7 +65,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   }
 
   Future<void> _delete(AdminUser u) async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         key: const Key('delete-dialog'),

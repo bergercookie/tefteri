@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tefteri/core/auth_controller.dart';
-import 'package:tefteri/core/reminder_sync.dart';
 import 'package:tefteri/core/planning_models.dart';
+import 'package:tefteri/core/reminder_sync.dart';
 import 'package:tefteri/features/settings/planner_settings_card.dart';
 import 'package:tefteri/features/settings/reminder_sync_host.dart';
 

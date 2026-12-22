@@ -6,10 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
-import '../projects/work_tag.dart';
 import '../projects/rename_dialog.dart';
 import '../projects/term_hint.dart';
+import '../projects/work_tag.dart';
 import 'cap_notice.dart';
 import 'inline_add_task.dart';
 import 'milestone_picker.dart';
@@ -82,7 +83,7 @@ class _ProjectsStepState extends ConsumerState<ProjectsStep> {
   }
 
   Future<void> _archive(MilestoneCandidate c) async {
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('archive-confirm'),
@@ -117,7 +118,7 @@ class _ProjectsStepState extends ConsumerState<ProjectsStep> {
         if (t.containerId.isNotEmpty) t,
     ];
     if (usable.isEmpty) return;
-    await showDialog<bool>(
+    await showAppDialog<bool>(
       context: context,
       builder: (_) => NewMilestoneDialog(
         themes: usable,

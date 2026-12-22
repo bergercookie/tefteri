@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'month_api.dart';
 import 'month_controller.dart';
@@ -56,7 +57,7 @@ class _ReviewVersionsSheetState extends ConsumerState<ReviewVersionsSheet> {
       final preview =
           await api.makeCurrent(widget.month, version, dryRun: true);
       if (!mounted) return;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAppDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Make this version current?'),

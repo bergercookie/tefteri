@@ -4,9 +4,9 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
-import '../projects/work_tag.dart';
 import '../projects/term_hint.dart';
 import '../projects/unsorted_card.dart';
+import '../projects/work_tag.dart';
 import 'rescope_nudge.dart';
 import 'weekly_models.dart';
 import 'weekly_widgets.dart';

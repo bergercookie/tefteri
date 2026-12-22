@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'annual_models.dart';
 import 'annual_term_hint.dart';
@@ -36,7 +37,7 @@ Future<void> showKeyResultForm(
   KeyResult? existing,
   String? initialMetric,
 }) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) => KeyResultForm(
           year: year,

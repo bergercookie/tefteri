@@ -10,6 +10,7 @@ import '../../features/add/add_menu.dart';
 import '../../features/daily/daily_note_button.dart';
 import '../../features/planner/new_task_dialog.dart';
 import '../../features/settings/sync_controller.dart';
+import '../app_selection.dart';
 import '../auth_controller.dart';
 import '../find.dart';
 import 'keymap.dart';
@@ -174,7 +175,7 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
 }
 
 /// Opens the shortcut help overlay.
-Future<void> showShortcutHelp(BuildContext context) => showDialog<void>(
+Future<void> showShortcutHelp(BuildContext context) => showAppDialog<void>(
       context: context,
       builder: (_) => const ShortcutHelp(),
     );

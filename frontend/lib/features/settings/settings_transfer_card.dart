@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/planning_api.dart';
 import '../../theme/theme.dart';
 import 'planner_settings_card.dart';
@@ -70,7 +71,7 @@ class SettingsTransferCard extends ConsumerWidget {
   }
 
   Future<void> _export(BuildContext context, WidgetRef ref) async {
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (ctx) => _ExportDialog(api: ref.read(planningApiProvider)),
     );
@@ -78,7 +79,7 @@ class SettingsTransferCard extends ConsumerWidget {
 
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
-    final message = await showDialog<String>(
+    final message = await showAppDialog<String>(
       context: context,
       builder: (ctx) => _ImportDialog(api: ref.read(planningApiProvider)),
     );

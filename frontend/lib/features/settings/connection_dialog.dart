@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_selection.dart';
 import 'connection_models.dart';
 
 /// An app that tefteri can connect to.
@@ -250,7 +251,7 @@ String missingCapabilitiesSentence(List<String> missing) {
 Future<void> showMissingCapabilities(BuildContext context,
     {required String appName, required List<String> missing}) {
   final text = Theme.of(context).textTheme;
-  return showDialog<void>(
+  return showAppDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       key: const Key('missing-capability'),

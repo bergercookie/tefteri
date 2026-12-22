@@ -11,8 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth_controller.dart';
 import '../../core/server_address.dart';
 import '../../core/versions.dart';
-import 'credential_form.dart';
 import '../../theme/theme.dart';
+import 'credential_form.dart';
 
 /// Login form.
 class LoginScreen extends ConsumerStatefulWidget {

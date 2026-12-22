@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import '../annual/annual_controller.dart';
 import '../annual/annual_models.dart';
@@ -14,7 +15,7 @@ import '../annual/annual_models.dart';
 /// Opens the picker for the goals of [year]. Answers the chosen goal, or null.
 Future<AnnualGoal?> showTaskGoalPicker(BuildContext context,
         {required int year}) =>
-    showDialog<AnnualGoal>(
+    showAppDialog<AnnualGoal>(
         context: context, builder: (_) => TaskGoalPicker(year: year));
 
 /// The picker dialog.

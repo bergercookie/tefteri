@@ -3,17 +3,17 @@ library;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-
-import '../../core/project_chip.dart';
-import '../../core/section_heading.dart';
-import '../../core/work_mark.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
-import '../../core/planning_api.dart';
+import '../../core/app_selection.dart';
 import '../../core/periods.dart';
+import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
+import '../../core/project_chip.dart';
+import '../../core/section_heading.dart';
 import '../../core/shell.dart';
+import '../../core/work_mark.dart';
 import '../../theme/theme.dart';
 import '../planner/details_dialogs.dart' show showTaskDetails;
 import '../planner/schedule_dialog.dart';
@@ -106,7 +106,7 @@ class _PeriodPageState extends ConsumerState<PeriodPage> {
     final initial = task.scheduledStart != null
         ? base
         : DateTime(base.year, base.month, base.day, defaultScheduleHour);
-    final picked = await showDialog<DateTime>(
+    final picked = await showAppDialog<DateTime>(
       context: context,
       builder: (_) => ScheduleDialog(days: days, initial: initial),
     );

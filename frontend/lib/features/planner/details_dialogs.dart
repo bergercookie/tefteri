@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/event_input.dart';
 import '../../core/html_description.dart';
 import '../../core/open_url.dart';
@@ -36,7 +37,7 @@ final taskReminderProvider = FutureProvider.autoDispose
 /// task that the caller does not have is loading.
 Future<void> showTaskDetails(BuildContext context,
         {required String taskId, PlanTask? initial, String? title}) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) =>
           TaskDetailsDialog(taskId: taskId, initial: initial, title: title),
@@ -44,7 +45,7 @@ Future<void> showTaskDetails(BuildContext context,
 
 /// Opens the pop-up with the details of a calendar event.
 Future<void> showEventDetails(BuildContext context, CalendarItem event) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) => EventDetailsDialog(event: event),
     );
@@ -285,7 +286,7 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
       Navigator.of(context).pop();
       return;
     }
-    final discard = await showDialog<bool>(
+    final discard = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('task-discard-confirm'),
@@ -383,7 +384,7 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
   }
 
   Future<void> _delete() async {
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('task-delete-confirm'),
@@ -932,7 +933,7 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
   /// app refuses.
   Future<void> _delete() async {
     final shared = _event.alsoIn.isNotEmpty;
-    final sure = await showDialog<bool>(
+    final sure = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('event-delete-confirm'),

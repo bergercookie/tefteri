@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'annual_models.dart';
 import 'key_result_form.dart';
@@ -17,7 +18,7 @@ Future<void> showValueDialog(
   required DateTime today,
   required Future<void> Function(double value, String date) onSave,
 }) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) =>
           ValueDialog(keyResult: keyResult, today: today, onSave: onSave),

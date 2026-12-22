@@ -2,18 +2,18 @@
 /// categories.
 library;
 
-import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_error.dart';
 import '../../core/planning_api.dart';
 import '../../theme/theme.dart';
+import '../planner/details_dialogs.dart' show showTaskDetails;
 import '../settings/sync_controller.dart';
 import '../weekly/weekly_widgets.dart';
 import 'category_counts_row.dart';
-import '../planner/details_dialogs.dart' show showTaskDetails;
 import 'category_style.dart';
 import 'open_drilldown_screen.dart' show openDrilldownLocation;
 import 'open_task_row.dart';
