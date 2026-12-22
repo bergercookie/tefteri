@@ -109,6 +109,7 @@ class MilestonePicker extends StatefulWidget {
     required this.onAdd,
     required this.onArchive,
     required this.onReopen,
+    required this.onRemove,
     required this.onNewMilestone,
     required this.onCreateTheme,
     super.key,
@@ -134,6 +135,9 @@ class MilestonePicker extends StatefulWidget {
 
   /// Makes a done milestone active again, so it can be added.
   final void Function(MilestoneCandidate c) onReopen;
+
+  /// Takes a chosen milestone out of the week again (uncommits it).
+  final void Function(MilestoneCandidate c) onRemove;
 
   /// Opens the new-milestone dialog, under [theme] when given.
   final void Function(ThemeGroup? theme) onNewMilestone;
@@ -453,14 +457,27 @@ class _MilestonePickerState extends State<MilestonePicker> {
           else if (chosen)
             Padding(
               padding: const EdgeInsets.only(top: Space.sm, left: Space.xs),
-              child: Row(
+              child: Column(
                 key: Key('chosen-mark-${c.containerId}'),
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Icon(Icons.check_circle,
-                      color: colors.done, size: 20, semanticLabel: 'Chosen'),
-                  const SizedBox(width: Space.xs),
-                  Text('Already committed', style: text.labelMedium),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_circle,
+                          color: colors.done,
+                          size: 20,
+                          semanticLabel: 'Chosen'),
+                      const SizedBox(width: Space.xs),
+                      Text('Already committed', style: text.labelMedium),
+                    ],
+                  ),
+                  TextButton(
+                    key: Key('uncommit-${c.containerId}'),
+                    onPressed: () => widget.onRemove(c),
+                    child: const Text('Uncommit'),
+                  ),
                 ],
               ),
             )

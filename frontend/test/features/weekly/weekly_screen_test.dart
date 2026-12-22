@@ -449,12 +449,36 @@ void main() {
     await _pump(tester, server: s);
     await _tap(tester, 'check-projects');
     expect(find.byKey(const Key('change-plan')), findsOneWidget);
-    expect(find.byKey(const Key('remove-pp-p1')), findsNothing);
     expect(
         tester
             .widget<OutlinedButton>(find.byKey(const Key('add-p2')))
             .onPressed,
         isNull);
+  });
+
+  testWidgets('a milestone can be uncommitted from the picker', (tester) async {
+    final s = WeeklyServer()..chosen.add('p1');
+    final (api, _) = await _pump(tester, server: s);
+    await _tap(tester, 'check-projects');
+    await _tap(tester, 'uncommit-p1');
+    expect(s.chosen, isNot(contains('p1')));
+    expect(api.where('DELETE /weekly/$weekKey/projects/pp-p1'), hasLength(1));
+    expect(find.byKey(const Key('add-p1')), findsOneWidget);
+  });
+
+  testWidgets('a milestone of a committed plan can be uncommitted',
+      (tester) async {
+    final s = WeeklyServer()
+      ..chosen.add('p1')
+      ..status = 'committed'
+      ..days['p1-t1'] = '2030-03-05';
+    final (api, _) = await _pump(tester, server: s);
+    await _tap(tester, 'check-projects');
+    await _tap(tester, 'remove-pp-p1');
+    expect(api.where('POST /weekly/$weekKey/reopen'), hasLength(1));
+    expect(api.where('DELETE /weekly/$weekKey/projects/pp-p1'), hasLength(1));
+    expect(s.status, 'draft');
+    expect(s.chosen, isNot(contains('p1')));
   });
 
   testWidgets('the week can be changed', (tester) async {

@@ -336,9 +336,13 @@ To plan it again, choose Reopen first; it is then active and you can add it. Rea
 
 1. Find the milestone in the list. To find it faster, type in the search field.
 2. Choose Add.
-3. To remove a milestone, choose the cross on its card.
+3. To remove a milestone, choose the cross on its card. You can also choose Uncommit in the list.
 
 A milestone that is in the plan shows Already committed. You cannot add it a second time.
+
+You can uncommit a milestone after you committed the plan too. Tefteri opens the plan for changes
+first, and then takes the milestone out. Commit the plan again when you are ready. The tasks of
+the milestone keep the days that they have.
 
 ![The Choose milestones step. The themes Work and Home hold the milestones. The theme Work is in focus this month. The milestone Taxes is chosen and it shows the tag Outside focus.](../images/weekly-picker.png)
 

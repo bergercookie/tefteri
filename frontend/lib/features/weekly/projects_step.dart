@@ -76,10 +76,25 @@ class _ProjectsStepState extends ConsumerState<ProjectsStep> {
     _refreshPicker();
   }
 
+  /// Takes a milestone out of the week. A committed plan is opened for
+  /// changes first, so that the milestone can go; the plan has to be
+  /// committed again afterwards.
   Future<void> _remove(WeeklyProject p) async {
-    await widget.actions
-        .run((api) => api.removeProject(widget.actions.week, p.id));
+    final week = widget.actions.week;
+    await widget.actions.run((api) async {
+      if (_locked) await api.reopen(week);
+      return api.removeProject(week, p.id);
+    });
     _refreshPicker();
+  }
+
+  void _uncommit(MilestoneCandidate c) {
+    for (final p in _plan?.projects ?? const <WeeklyProject>[]) {
+      if (p.containerId == c.containerId) {
+        _remove(p);
+        return;
+      }
+    }
   }
 
   Future<void> _archive(MilestoneCandidate c) async {
@@ -194,6 +209,7 @@ class _ProjectsStepState extends ConsumerState<ProjectsStep> {
               onAdd: _add,
               onArchive: _archive,
               onReopen: _reopen,
+              onRemove: _uncommit,
               onNewMilestone: (under) =>
                   _newMilestone(t?.themes ?? const [], under),
               onCreateTheme: () async {
@@ -273,13 +289,12 @@ class _ProjectsStepState extends ConsumerState<ProjectsStep> {
                     ],
                   ),
                 ),
-                if (!_locked)
-                  IconButton(
-                    key: Key('remove-${p.id}'),
-                    tooltip: 'Remove ${p.name} from the week',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => _remove(p),
-                  ),
+                IconButton(
+                  key: Key('remove-${p.id}'),
+                  tooltip: 'Uncommit ${p.name}: remove it from the week',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => _remove(p),
+                ),
               ],
             ),
             if (p.orphaned)
