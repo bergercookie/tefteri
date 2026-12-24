@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The agenda widget: its job waits for a network, and it says when there is none. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Reminders: show notifications, at the time of the reminder, also after a restart. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
@@ -7,6 +9,7 @@
     <application
         android:label="tefteri"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -66,9 +69,9 @@
                 android:resource="@xml/tefteri_agenda_widget_info" />
         </receiver>
         <service
-            android:name=".AgendaWidgetService"
+            android:name=".AgendaSyncService"
             android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Reminders: the alarm of each reminder and the half-hourly check of the server. -->
         <receiver
             android:name=".ReminderReceiver"

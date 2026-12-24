@@ -17,6 +17,14 @@ format-check:
 test:
     flutter test --exclude-tags screenshots
 
+# The tests of the native Android code (the widgets and the reminders). They run on the JVM with
+# Robolectric and need the Android SDK. `--config-only` writes the Gradle wrapper, which git does
+# not keep.
+test-android:
+    flutter pub get
+    flutter build apk --config-only
+    cd android && ./gradlew :app:testDebugUnitTest
+
 # TEFTERI_FLUTTER_VERSION (for example 1.4.0+3, from scripts/version.sh) sets the build
 # name and number of the builds below, and the version that the app shows (a --dart-define:
 # the web client must not read it from a file that can be newer than its code). Without it

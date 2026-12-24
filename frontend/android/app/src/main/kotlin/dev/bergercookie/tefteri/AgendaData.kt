@@ -26,16 +26,13 @@ data class AgendaItem(
     val past: Boolean = false,
     /** The id of the task or the event in tefteri. A tap on the row opens it in the app. */
     val id: String = "",
+    /** When an event ends, in milliseconds since 1970. */
+    val endsAt: Long? = null,
 )
 
-/** What the widget shows for one day. */
+/** What an answer of the server holds. */
 sealed class AgendaResult {
-    /**
-     * The rows of the day. [staleSince] is set when the server could not be reached and the rows
-     * are the ones of an earlier answer: the time of that answer, in milliseconds since 1970.
-     */
-    data class Loaded(val items: List<AgendaItem>, val staleSince: Long? = null) : AgendaResult()
-    object NotSignedIn : AgendaResult()
+    data class Loaded(val items: List<AgendaItem>) : AgendaResult()
     object Failed : AgendaResult()
 }
 
@@ -54,16 +51,12 @@ object AgendaData {
 
     private const val TAG = "TefteriAgenda"
 
-    /**
-     * How long the server may take to answer. The list does not wait for the request any more, so
-     * a slow server (a day that gathers several apps on its first load) is better waited for than
-     * given up on: a request that is cut off shows "Offline" for a server that is only slow.
-     */
+    /** How long the server may take to answer: a day that gathers several apps can be slow. */
     const val READ_TIMEOUT_MILLIS = 30_000
     const val CONNECT_TIMEOUT_MILLIS = 10_000
 
-    /** How many times the server is asked before the widget falls back to the last answer. */
-    const val ATTEMPTS = 3
+    /** How many times one run of the sync asks before it leaves the day to the next run. */
+    const val ATTEMPTS = 2
 
     /** The wait between two attempts. A test sets it to 0. */
     @Volatile
@@ -105,15 +98,15 @@ object AgendaData {
     data class Kept(val body: String, val at: Long)
 
     /** How a request to the server for a day ended. */
-    sealed class RefreshOutcome {
-        /** The server answered. [changed] is false when the answer is the one that was kept. */
-        data class Updated(val changed: Boolean) : RefreshOutcome()
+    enum class Outcome {
+        /** The server answered and the answer is kept. */
+        UPDATED,
 
-        /** The login is not valid any more. The kept answers are forgotten. */
-        object SignedOut : RefreshOutcome()
+        /** No login, or the server did not accept it. The kept answers are forgotten. */
+        SIGNED_OUT,
 
         /** Every attempt failed (the network, the server). The kept answer, if any, stays. */
-        object Unreachable : RefreshOutcome()
+        UNREACHABLE,
     }
 
     private fun login(context: Context): Pair<String, String>? {
@@ -123,8 +116,30 @@ object AgendaData {
         return if (token.isNullOrEmpty() || server.isNullOrEmpty()) null else token to server
     }
 
-    /** True when the app saved a login. No request is made. */
-    fun signedIn(context: Context): Boolean = login(context) != null
+    /** What tells one login from another. The token itself is not copied. */
+    private fun owner(login: Pair<String, String>): String = "${login.second} ${login.first.hashCode()}"
+
+    /**
+     * True when the app saved a login that the server did not refuse. No request is made. Kept
+     * answers that belong to another login (a sign-out, another account) are forgotten here.
+     */
+    fun signedIn(context: Context): Boolean {
+        val login = login(context)
+        val current = login?.let { owner(it) }
+        val cache = cache(context)
+        val kept = cache.getString("owner", null)
+        if (kept != current) {
+            val edit = cache.edit().clear()
+            if (current != null) edit.putString("owner", current)
+            edit.commit()
+        }
+        return current != null && cache.getString("rejected", null) != current
+    }
+
+    /** Lets the server be asked again after it refused the login (the refresh button). */
+    fun forgetRejection(context: Context) {
+        cache(context).edit().remove("rejected").commit()
+    }
 
     /** The last answer for [key], read from the phone. It never asks the server. */
     fun kept(context: Context, key: String): Kept? {
@@ -138,52 +153,53 @@ object AgendaData {
         return parse(kept.body, now) as? AgendaResult.Loaded
     }
 
+    /** True when the last request for [key] failed, and no answer came after it. */
+    fun failed(context: Context, key: String): Boolean = cache(context).contains("failed_$key")
+
     /**
-     * Asks the server for the day [key] and keeps the answer. This blocks: a request that fails
-     * (a phone that is asleep, a network that is not up yet, a server that is slow to wake) is
-     * tried again. Call it off the main thread, and never from the list of the widget: the list
-     * shows [kept] and lets [AgendaRefresher] call this in the background.
+     * Asks the server for the day [key] and keeps the answer, or the fact that it did not come.
+     * This blocks. Only [AgendaSync] calls it, from a job: Android gives a job the network also
+     * when the app is not running.
      */
-    fun refresh(context: Context, key: String, now: () -> Long = System::currentTimeMillis): RefreshOutcome {
-        val (token, server) = login(context) ?: run {
-            clearCache(context)
-            return RefreshOutcome.SignedOut
-        }
+    fun refresh(context: Context, key: String, now: () -> Long = System::currentTimeMillis): Outcome {
+        if (!signedIn(context)) return Outcome.SIGNED_OUT
+        val login = login(context) ?: return Outcome.SIGNED_OUT
         for (attempt in 1..ATTEMPTS) {
-            when (val answer = ask(server, token, key)) {
+            when (val answer = ask(login.second, login.first, key)) {
                 is Answer.Body -> {
                     // Only an answer that can be read is kept.
-                    if (parse(answer.text, now()) !is AgendaResult.Loaded) return RefreshOutcome.Unreachable
-                    val before = kept(context, key)?.body
+                    if (parse(answer.text, now()) !is AgendaResult.Loaded) break
                     remember(context, key, answer.text, now())
-                    return RefreshOutcome.Updated(changed = before != answer.text)
+                    return Outcome.UPDATED
                 }
                 Answer.Unauthorized -> {
-                    clearCache(context)
-                    return RefreshOutcome.SignedOut
+                    cache(context).edit().clear()
+                        .putString("owner", owner(login)).putString("rejected", owner(login)).commit()
+                    return Outcome.SIGNED_OUT
                 }
                 Answer.Failure -> if (attempt < ATTEMPTS && retryDelayMillis > 0) Thread.sleep(retryDelayMillis)
             }
         }
-        return RefreshOutcome.Unreachable
+        cache(context).edit().putBoolean("failed_$key", true).commit()
+        return Outcome.UNREACHABLE
     }
 
     private fun cache(context: Context) = context.getSharedPreferences(CACHE, Context.MODE_PRIVATE)
 
     private fun remember(context: Context, key: String, body: String, at: Long) {
-        val edit = cache(context).edit().putString("body_$key", body).putLong("at_$key", at)
+        val edit = cache(context).edit().putString("body_$key", body).putLong("at_$key", at).remove("failed_$key")
         // Forget the days that are old: the cache holds a few days, not a history.
         for ((name, value) in cache(context).all) {
             if (name.startsWith("at_") && value is Long && at - value > KEEP_MILLIS) {
                 edit.remove(name).remove("body_" + name.removePrefix("at_"))
             }
         }
-        edit.apply()
+        edit.commit()
     }
 
-    /** Forgets every kept answer, when the person signs out. */
+    /** Forgets every kept answer. */
     fun clearCache(context: Context) {
-        cache(context).edit().clear().apply()
+        cache(context).edit().clear().commit()
     }
 
     /** Turns the body of `GET /views/day/{day}` into rows: events by start, then tasks. */
@@ -207,11 +223,12 @@ object AgendaData {
                         done = false,
                         // An all-day event ends at the end of its day, so it is over on the next day.
                         past = isOver(e.optString("end"), now),
+                        endsAt = dueMillis(e.optString("end")),
                     ),
                 )
             }
             // The events that are over come first, even before an all-day event of today, so that
-            // they all scroll out of view above the next event. The sort keeps the order otherwise.
+            // an earlier event that the person brings back is above the next one.
             items.sortByDescending { it.past }
             val tasks = root.optJSONArray("tasks")
             // The tasks go in the order of their due time, the earliest first, and a task that is

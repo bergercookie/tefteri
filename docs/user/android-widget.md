@@ -63,20 +63,19 @@ your day without you opening tefteri.
   For the day before and the day after, it shows "Yesterday" and "Tomorrow". For other days, it
   shows the name of the weekday. Choose the name, or the calendar button in the top row, to go back to today.
 - The refresh button loads the day again.
-- The widget shows the list that it has at once. It then updates the list in the background. A day
-  that it has not loaded yet shows "Loading…" for a moment. The widget also loads the day before
-  and the day after, so the next arrow is fast.
 - The plus button at the right of the tabs opens tefteri on the Add menu. You can add a daily note,
   a task or a calendar event from there.
+- The widget shows the list that the phone has at once, and then updates it. A day that the phone
+  does not have yet shows "Loading…" for a moment. The widget also loads the day before and the
+  day after, so the next arrow is fast.
+- When you leave the tefteri app, the widget loads its days again. A change that you made in the
+  app then shows on the widget.
 
-On today, the events view starts at the first event that is not over. The events that are over are
-above it, in a lighter color, and you can scroll up to see them. An event that is on now is not
-over. If no event is over yet, the list starts at the top. The tasks view always starts at the
-top. The list scrolls one time each time that you come to today or to the events tab, for example when
-you choose the date to go back to today. It does not scroll again when the widget loads the day again. Other days
-show from the top, and a day that has passed shows all its events in the lighter color. An all-day
-event of today is not over, and the events that are over are always before it, so that they are
-out of view.
+On today, the events view hides the events that are over, so that the next event is at the top.
+The line "1 earlier event" (or "2 earlier events", and so on) shows that there are more. Choose
+it to see them, in a lighter color. Choose "Hide earlier events" to put them away again. An event
+that is on now is not over. An all-day event of today is not over. An event goes away from the
+list some minutes after it ends.
 
 The widget shows the current day when you add it. It also goes back to the current day when a new
 day starts. It does not stay on a day that you chose earlier.
@@ -106,12 +105,16 @@ the widget shows your day. If the widget shows "Sign in to Tefteri", open the ap
 
 ### When the server does not answer
 
-The widget asks the server up to three times, with a short wait between the asks. A phone that
-was asleep, or a network that is not ready yet, is often fine on the second ask.
+The widget works when tefteri is closed. You do not need to keep the app open or in memory.
 
-If the server still does not answer, the widget shows the last list that it loaded for that day.
-The first row of the list then says "Offline. Showing the list from" and the time of that list.
-The row goes away when the server answers again. Choose the refresh button to try at once.
+If the server does not answer, the widget shows the last list that it loaded for that day. A line
+above the list says "Could not update. Showing the list from" and the time of that list. The
+widget tries again by itself, when the phone has a network. The line goes away when the server
+answers. Choose the refresh button to try at once.
 
-The widget shows "Could not load the agenda" only for a day that it never loaded before. The
-widget keeps the lists of the last days. It forgets them when you sign out.
+The widget shows "Could not load the agenda" only for a day that it never loaded before. With no
+network, such a day shows "No network connection". The widget keeps the lists of the last days.
+It forgets them when you sign out.
+
+A phone can limit the work of apps in the background, for example with a battery saver. The list
+can then update later than usual.

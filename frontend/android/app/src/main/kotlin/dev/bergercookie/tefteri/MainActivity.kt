@@ -9,6 +9,12 @@ import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
+    /** What the person changed in the app shows on the agenda widget when they leave it. */
+    override fun onStop() {
+        super.onStop()
+        AgendaWidgetProvider.appLeft(applicationContext)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The app asks for the time zone of the phone, to tell it to the server.

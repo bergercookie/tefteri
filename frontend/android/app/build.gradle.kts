@@ -79,6 +79,8 @@ tasks.configureEach {
 }
 
 dependencies {
+    // The rows of the agenda widget go with the widget itself, also before Android 12.
+    implementation("androidx.core:core-remoteviews:1.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")

@@ -176,15 +176,17 @@ void main() {
     String read(String path) => File('$_android/$path').readAsStringSync();
     const kotlin = 'kotlin/dev/bergercookie/tefteri';
 
-    test('it is declared with its list service in the manifest', () {
+    test('it is declared with its sync job in the manifest', () {
       final manifest = read('AndroidManifest.xml');
       expect(manifest, contains('android:name=".AgendaWidgetProvider"'));
       expect(manifest, contains('@xml/tefteri_agenda_widget_info'));
-      expect(manifest, contains('android:name=".AgendaWidgetService"'));
-      expect(manifest, contains('android.permission.BIND_REMOTEVIEWS'));
+      expect(manifest, contains('android:name=".AgendaSyncService"'));
+      expect(manifest, contains('android.permission.BIND_JOB_SERVICE'));
       for (final name in [
         'AgendaWidgetProvider',
-        'AgendaWidgetService',
+        'AgendaRender',
+        'AgendaState',
+        'AgendaSync',
         'AgendaData',
       ]) {
         expect(File('$_android/$kotlin/$name.kt').existsSync(), isTrue);
@@ -230,11 +232,24 @@ void main() {
       final provider = read('$kotlin/AgendaWidgetProvider.kt');
       expect(provider, contains('ACTION_PREVIOUS'));
       expect(provider, contains('ACTION_NEXT'));
+      final state = read('$kotlin/AgendaState.kt');
       // The chosen day counts only on the day that it was chosen.
-      expect(provider, contains('set_on_'));
-      expect(provider, contains('shown_'));
+      expect(state, contains('set_on_'));
+      expect(state, contains('shown_'));
       // And the choice is written at once, so that no redraw can read an older day.
-      expect(provider, contains('.commit()'));
+      expect(state, contains('.commit()'));
+    });
+
+    test('it asks the server only from a job, which Android gives a network',
+        () {
+      final manifest = read('AndroidManifest.xml');
+      expect(manifest, contains('android.permission.ACCESS_NETWORK_STATE'));
+      // A self-hosted server may be plain http, which the app itself allows.
+      expect(manifest, contains('android:usesCleartextTraffic="true"'));
+      for (final name in ['AgendaWidgetProvider', 'AgendaRender']) {
+        expect(read('$kotlin/$name.kt'), isNot(contains('HttpURLConnection')));
+      }
+      expect(read('$kotlin/AgendaSync.kt'), contains('setRequiredNetworkType'));
     });
 
     test('its strings and colors exist, and the colors have a dark version',

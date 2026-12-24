@@ -28,6 +28,24 @@ jobs:
       - run: devbox run -- just test
       - run: devbox run -- just docs::build
       - run: devbox run -- just docs::check
+  # The native Android code (the widgets and the reminders), on the JVM with Robolectric.
+  android-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jetify-com/devbox-install-action@v0.12.0
+        with: {enable-cache: true}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: >-
+            gradle-test-${{ runner.os }}-${{ hashFiles('frontend/android/**/*.gradle*',
+            'frontend/android/gradle/wrapper/gradle-wrapper.properties', 'frontend/pubspec.lock') }}
+          restore-keys: gradle-test-${{ runner.os }}-
+      - run: devbox run -- just frontend::test-android
   # Builds the image (web client included) and runs it with `docker run` and compose.
   smoke:
     runs-on: ubuntu-latest

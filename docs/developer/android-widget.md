@@ -33,55 +33,87 @@ The Month button opens the monthly theme plan and review. The route stays `/mont
 The paths are the ones of `lib/core/shortcuts/keymap.dart`. To change a button, change the
 `buttons` list in `NavWidgetProvider.kt`, and the layout, the icon and the strings.
 
-## The agenda widget: links, cache and retry
+## The agenda widget
 
-A tap on a row of the agenda opens a link on the planner route with the day and the item:
-`tefteri://app/?date=2026-11-22&task=<id>` or `&event=<id>` (`rowLink` in
-`AgendaWidgetService.kt`). The plus button opens `...&add=menu`. The planner (`PlannerScreen`)
-reads `task`, `event` and `add`, opens the details pop-up or the Add menu, and then takes those
-parts out of the address. Without that step, a second tap on the same row would be the same
-address and would not open anything. The links of the reminder notifications use the same
-parameters.
+The agenda widget follows the usual design of an Android widget with a list:
 
-The list never waits for the network. Android runs `onDataSetChanged` under a lock that the
-list shares with drawing, so a slow request there froze every tap of an arrow or a tab.
-`AgendaWidgetService` now reads only the answer that the phone kept (`AgendaData.keptRows`) and
-draws it at once. Then it calls `AgendaRefresher.request` for the shown day.
+1. The phone keeps the data.
+2. The widget is drawn from that data only.
+3. A job brings the data up to date.
 
-`AgendaRefresher` asks the server on three background threads. It does these things:
+| File | Task |
+| --- | --- |
+| `AgendaWidgetProvider.kt` | receives the taps and the updates |
+| `AgendaState.kt` | keeps the day, the view and the earlier events of each widget |
+| `AgendaRender.kt` | draws a widget from the state and the kept answers |
+| `AgendaSync.kt` | the job that asks the server |
+| `AgendaData.kt` | the request, the kept answers and the login |
 
-- It skips a day that was loaded in the last 60 seconds, and a day that is already being asked
-  for.
-- It loads the day before and the day after as well, so the next arrow finds its day ready.
-- It leaves a day that failed alone for 15 seconds, so a tap does not start a new round of asks.
-- When an answer changes the list, it tells the widgets that show that day to read the list again.
-- The refresh button asks with `force`, even when the day is fresh.
+### A tap
 
-`AgendaData.refresh` asks the server up to `ATTEMPTS` times with `retryDelayMillis` between the
-asks. An answer that can be read is kept in the `tefteri_agenda_cache` preferences, by day, for
-14 days. When every ask fails and a kept answer exists, the factory shows a first row with the
-text `agenda_stale`. A day that was never loaded shows `agenda_loading`, and then
-`agenda_failed` if the asks failed. A 401 answer, or no login, clears the cache.
+Each tap does three things. It writes the new state to disk, it draws the widget and it asks for
+a run of the job. Nothing waits for the network. The taps are foreground broadcasts, so that they
+do not wait in the queue of the background broadcasts.
 
-The launcher may apply the full update of the widget late, or drop it. So `pushHeader` sends the
-date and the tabs again as a partial update: after each tap, 300 ms and 1.5 s later, and each time
-the list is told to change. Each send reads the stored state when it runs, so it never brings back
-an old date.
+A widget is always drawn whole, with one `updateAppWidget` call. The header, the notes and the
+rows go together, so the date and the list cannot disagree. The rows are part of the update
+(`RemoteViewsCompat.setRemoteAdapter` from `androidx.core:core-remoteviews`). Android 12L and
+newer take them directly. On older versions, the service of that library keeps them on disk and
+gives them to the list. The app has no list service of its own.
 
-The tabs only change what is shown of the kept answer, so a switch makes no request. The header
-and the list read the same stored view, so they agree.
+Do not add partial updates or delayed updates of the widget. A full draw from the state is cheap,
+and it is always correct.
 
-The tests in `AgendaWidgetTest.kt` use a slow local server and real threads to check that the
-list answers in well under the delay of the server.
+### Network
+
+Only `AgendaSyncService`, a `JobService`, makes requests for the widget. Do not start a request
+from the provider or from a thread of your own. After the phone removes the app from memory, such
+a process is in the cached state. Android can freeze it, and Android 15 refuses its network
+requests. The widget then said "Offline" until the person opened the app.
+
+The job needs a network. It is expedited on Android 12 and newer, because the person waits for
+it. There is one job. If a tap comes while the job runs, the job reads the state again before it
+ends. When a day on a widget cannot be reached, the job asks JobScheduler for another run, later
+each time.
+
+The job loads the days on the widgets first, then the day before and the day after each, so the
+next arrow finds its day ready. An answer that is younger than 60 seconds is current. The refresh
+button, and leaving the app (`MainActivity.onStop`), make all kept answers old.
+
+### The kept answers and the login
+
+An answer that can be read is kept in the `tefteri_agenda_cache` preferences, by day, for 14
+days. The cache also keeps the fact that the last request for a day failed, and which login the
+answers belong to. A change of the login or a sign-out clears it. After a 401 answer, the widget
+does not send that token again, and it asks the person to sign in.
+
+### When the widget changes with no tap
+
+`AgendaRender` sets an alarm for the next end of an event of today, or for the next day. The
+alarm does not wake the phone. `updatePeriodMillis` also updates the widget every 30 minutes.
+
+### Links
+
+A tap on a row opens a link on the planner route with the day and the item:
+`tefteri://app/?date=2026-11-22&task=<id>` or `&event=<id>` (`rowLink` in `AgendaRender.kt`). The
+plus button opens `...&add=menu`. The planner (`PlannerScreen`) reads `task`, `event` and `add`,
+opens the details pop-up or the Add menu, and then takes those parts out of the address. Without
+that step, a second tap on the same row would be the same address and would not open anything.
+The links of the reminder notifications use the same parameters.
+
+The app permits plain `http` (`usesCleartextTraffic`), because a server on a home network can use
+it, and the Dart client of the app already does.
 
 ## Tests
 
 `frontend/test/core/home_screen_widget_test.dart` starts the app from each link and sends each
-link to the open app. It also checks that the Kotlin file, the layout, the size and the manifest
-agree with the routes of the app.
+link to the open app. It also checks that the Kotlin files, the layout, the size and the manifest
+agree with the app.
 
-The widget itself is not tested in CI. No build job runs it on a device or an emulator. To try
-it, build the APK, install it, and add the widget as the user guide says.
+`just frontend::test-android` runs the Kotlin tests in `frontend/android/app/src/test` on the JVM
+with Robolectric. It needs the Android SDK. CI runs it in the `android-tests` job. No job runs
+the widget on a device or an emulator. To try it, build the APK, install it, and add the widget
+as the user guide says.
 
 ## The buttons of a task notification
 
@@ -105,19 +137,3 @@ that says why. A 404 counts as done only when the body has the code `not_found` 
 `POST /tasks/{id}/tomorrow` is in `TaskService.move_to_tomorrow`. It uses the time zone of the
 user, keeps the hour and the minute (also across a change of summer time), keeps a whole-day task
 whole-day, and answers 422 `no_due_date` for a task with no due date.
-
-## The two views and the header
-
-The widget has two views of one day, events and tasks, with a tab for each at the top
-(`agenda_tab_events`, `agenda_tab_tasks`). The tab sets the preference `view_<widget id>` (`events`
-by default) and redraws the widget. The factory reads the same answer for the day and keeps the
-rows of the chosen view (`AgendaItem.isTask`). The scroll to the next event is only for the events
-view of today, and a tab change forgets that the day was scrolled, so that the list scrolls again.
-
-The header is one function, `AgendaWidgetProvider.applyHeader`: the text of the date and the look
-of the two tabs (`setBackgroundResource` and `setTextColor`). A full redraw calls it, and so does
-the partial update of the list scroll (`AgendaScroll.scrollTo`).
-
-Do not update the widget in parts after the data loads (for example to show a status line). The
-date went back to "Today" on a day that was not today, a moment after the list loaded, when the
-note about an old list was an update in parts. A note about an old list is now a row of the list.
