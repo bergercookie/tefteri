@@ -112,12 +112,24 @@ class SyncResult {
         if (v is num) counts['$k'] = v.toInt();
       });
     }
+    // A sync answers `outcome` and `reason`. The status list answers `status`
+    // and `last_sync_outcome`, which is `ok` or the reason of the failure.
+    var outcome = json['outcome'] as String?;
+    var reason = json['reason'] as String?;
+    if (outcome == null) {
+      final status = json['status'] as String? ?? 'ok';
+      final last = json['last_sync_outcome'] as String?;
+      final failed = last != null && last != 'ok';
+      outcome = status == 'ok' && failed ? 'error' : status;
+      if (failed && (last == 'unreachable' || last == 'auth_expired')) {
+        reason = last;
+      }
+    }
     return SyncResult(
       connectionId: '${json['connection_id']}',
       name: '${json['name'] ?? ''}',
-      outcome: '${json['outcome'] ?? 'ok'}',
-      reason:
-          json['reason'] == null ? null : FailureReason.parse(json['reason']),
+      outcome: outcome,
+      reason: reason == null ? null : FailureReason.parse(reason),
       detail: json['detail'] as String?,
       counts: counts,
     );

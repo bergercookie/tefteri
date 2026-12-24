@@ -101,6 +101,8 @@ class ApiKeysCard extends ConsumerWidget {
       if (!context.mounted) return;
       await showAppDialog<void>(
         context: context,
+        // The key shows only once: a stray click must not close it.
+        barrierDismissible: false,
         builder: (_) => _NewKeyDialog(made: made),
       );
     } on Object catch (e) {

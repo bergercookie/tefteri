@@ -80,6 +80,23 @@ void main() {
     expect(api.where('POST /calendar/entries'), isEmpty);
   });
 
+  testWidgets('Schedule… starts at the day that the task has, also a far one',
+      (tester) async {
+    final api = plannerApi(extra: {
+      'GET /tasks': [
+        {
+          ...taskJson('t1', 'Far away'),
+          'due_at': DateTime(2027, 3, 5).toUtc().toIso8601String(),
+          'all_day': true,
+        },
+      ],
+    });
+    await _pumpNarrow(tester, api);
+    await tester.tap(find.byKey(const Key('schedule-task-t1')));
+    await tester.pumpAndSettle();
+    expect(find.text('2027-03-05'), findsOneWidget);
+  });
+
   testWidgets('the dialog can be cancelled and then nothing is saved',
       (tester) async {
     final api = plannerApi();

@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth_controller.dart';
 import '../../core/api_error.dart';
 import '../../core/event_calendars.dart';
 import '../../core/planning_api.dart';
@@ -13,8 +14,12 @@ import '../../core/planning_models.dart';
 import '../../core/reminder_text.dart';
 
 /// Loads the signed-in user's planning settings.
-final userSettingsProvider = FutureProvider<UserSettings>(
-    (ref) => ref.watch(planningApiProvider).settings());
+final userSettingsProvider = FutureProvider<UserSettings>((ref) {
+  // The app asks for them before the sign-in too. Ask again after it, else
+  // the refusal stays.
+  ref.watch(authControllerProvider.select((s) => s.signedIn));
+  return ref.watch(planningApiProvider).settings();
+});
 
 final _address = RegExp(r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$');
 

@@ -117,4 +117,17 @@ void main() {
     expect(find.byKey(const Key('error-banner')), findsOneWidget);
     expect(find.text('You cannot delete the last admin.'), findsOneWidget);
   });
+
+  testWidgets('your own account cannot be disabled or deleted', (tester) async {
+    final api = FakeApi({
+      'GET /users': _users,
+      'GET /auth/me': {'id': 'u1', 'is_admin': true},
+    });
+    await pumpWithApi(tester, api, const UsersScreen());
+    expect(find.byKey(const Key('toggle-u1')), findsNothing);
+    expect(find.byKey(const Key('delete-u1')), findsNothing);
+    expect(find.byKey(const Key('reset-u1')), findsOneWidget);
+    expect(find.byKey(const Key('toggle-u2')), findsOneWidget);
+    expect(find.byKey(const Key('delete-u2')), findsOneWidget);
+  });
 }

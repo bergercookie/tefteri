@@ -58,7 +58,9 @@ Widget? webCredentialForm(
             ..height = '${_inputHeight}px'
             ..padding = '0 ${Space.md}px'
             ..fontSize = '16px'
-            ..fontFamily = font ?? 'sans-serif'
+            // The fallbacks matter: without them a browser that does not have
+            // the font yet draws the text in its serif default.
+            ..fontFamily = '"${font ?? 'sans-serif'}", system-ui, sans-serif'
             ..color = _css(scheme.onSurface)
             ..backgroundColor = _css(scheme.surface)
             ..border = '1px solid ${_css(scheme.outline)}'
@@ -80,11 +82,14 @@ Widget? webCredentialForm(
           return el;
         }
 
+        final user =
+            input('text', 'username', usernameAutocomplete, 'Username', onUser);
+        final pass = input('password', 'current-password', passwordAutocomplete,
+            'Password', onPass);
+        // Tab between the two is handled in web/index.html.
         form
-          ..append(input(
-              'text', 'username', usernameAutocomplete, 'Username', onUser))
-          ..append(input('password', 'current-password', passwordAutocomplete,
-              'Password', onPass));
+          ..append(user)
+          ..append(pass);
         // Enter submits; the page itself never reloads.
         form.addEventListener(
             'submit',

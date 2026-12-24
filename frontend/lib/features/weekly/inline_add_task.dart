@@ -48,7 +48,8 @@ class _InlineAddTaskState extends State<InlineAddTask> {
     setState(() {
       _busy = false;
       _error = message;
-      if (message == null) _title.clear();
+      // Text typed while the task was saved stays.
+      if (message == null && _title.text.trim() == title) _title.clear();
     });
   }
 
@@ -65,7 +66,8 @@ class _InlineAddTaskState extends State<InlineAddTask> {
               child: TextField(
                 key: Key('add-task-field-$id'),
                 controller: _title,
-                enabled: !_busy,
+                // Enter keeps the focus, so several tasks can be typed.
+                onEditingComplete: () {},
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _add(),
                 decoration: InputDecoration(

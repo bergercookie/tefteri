@@ -17,11 +17,22 @@ String apiErrorMessage(Object error) {
       if (detail is Map && detail['message'] != null) {
         return '${detail['message']}';
       }
+      // A request that fails validation answers a list of problems.
+      if (detail is List && detail.isNotEmpty) {
+        return detail.map(_problem).join('. ');
+      }
       if (detail != null && detail is! Map) return '$detail';
     }
     return 'Cannot reach the server.';
   }
   return 'Something went wrong.';
+}
+
+String _problem(Object? item) {
+  if (item is! Map) return '$item';
+  final loc = item['loc'];
+  final field = loc is List && loc.isNotEmpty ? '${loc.last}: ' : '';
+  return '$field${item['msg'] ?? 'not valid'}';
 }
 
 /// The machine code of an API error (for example `not_supported`), or null.

@@ -10,6 +10,7 @@ import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import '../period/period_page.dart';
+import '../settings/sync_controller.dart';
 import '../statistics/categories_card.dart';
 import '../statistics/open_work_card.dart';
 import '../statistics/statistics_providers.dart';
@@ -17,7 +18,8 @@ import '../weekly/week_progress_card.dart';
 import '../weekly/weekly_card.dart';
 
 /// Loads the week view for a `YYYY-MM-DD` key (any day of the week).
-final weekViewProvider = FutureProvider.family<PeriodView, String>((ref, date) {
+final weekViewProvider =
+    FutureProvider.autoDispose.family<PeriodView, String>((ref, date) {
   return ref.watch(planningApiProvider).weekView(date);
 });
 
@@ -57,6 +59,9 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
   @override
   Widget build(BuildContext context) {
     final key = dateKey(_start);
+    ref.listen(syncControllerProvider, (prev, next) {
+      if (prev != null && prev.busy && !next.busy) _reload();
+    });
     return PeriodPage(
       title: 'Week',
       label: 'Week of $key',

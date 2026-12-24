@@ -32,6 +32,11 @@ the block to read, for example, "Available in both calendars Work and Sam".
 
 When you sync, both columns update.
 
+## If no task app is connected
+
+The task list says that no task app is connected. Choose Connect an app to add one. Read
+[Connect your apps](connect-apps.md).
+
 ## Choose what the planner shows
 
 Two buttons at the top of the planner switch things on and off. Both columns stay on the screen.
@@ -454,6 +459,11 @@ A right click on a task block or on an event block does nothing. In a web browse
 click opens the menu of tefteri, not the menu of the browser, while the pointer is over the
 calendar.
 
+## Close a form with changes
+
+A tap beside a form, the Esc key or the back button can close a form for a task or an event. If
+you typed or changed something, tefteri first asks if you want to discard your changes.
+
 ## Move a task or take it off the calendar
 
 - To move a task, drag its block to a new time. Tefteri saves the new due date.
@@ -471,6 +481,8 @@ Press sync to get the latest dates.
 If a due time is in the first hour of the day, the block starts at 00:00. A small arrow on the block shows this.
 
 If a task and a calendar entry are at the same time, tefteri shows them side by side.
+If there is no room for all of them, the last place shows a count, for example `+3`. Choose the
+count to see the list, and choose an item to open it. The Day view of the planner has more room.
 
 A task that is due at exactly 00:00 in your time zone shows as a task with a date and no time. Vikunja has no separate field for this case.
 

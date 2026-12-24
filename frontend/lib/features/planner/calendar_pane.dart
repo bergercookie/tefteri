@@ -28,6 +28,13 @@ import 'time_grid.dart';
 
 const double _gutterWidth = 44;
 const double _minBlockHeight = 22;
+
+/// Blocks that run at the same time get no narrower than this. When there is no room for all of
+/// them side by side, the last column says how many more there are.
+const double _minBlockWidth = 36;
+
+/// Below this width a block shows only its title: no marks, no time and no project tag.
+const double _narrowBlockWidth = 56;
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /// A week, three days or one day of events and task blocks.
@@ -903,8 +910,7 @@ class _DayColumnState extends ConsumerState<_DayColumn> {
                           color: context.tefteri.rule.withValues(alpha: 0.4)),
                     ),
                   ],
-                  for (var n = 0; n < items.length; n++)
-                    _block(context, items[n], spans[n], layout[n], c.maxWidth),
+                  ..._blocks(context, spans, layout, c.maxWidth),
                   if (now != null) _nowLine(context, now!),
                   // While a task is dragged, everything fades back, and only the
                   // slot under the pointer shows where the task would land.
@@ -1020,13 +1026,56 @@ class _DayColumnState extends ConsumerState<_DayColumn> {
   int _minutes(DateTime t, DateTime dayStart, DateTime dayEnd,
       {required bool start}) {
     if (start && t.isBefore(dayStart)) return 0;
-    if (!start && t.isAfter(dayEnd)) return minutesPerDay;
-    return t.difference(dayStart).inMinutes;
+    if (!start && !t.isBefore(dayEnd)) return minutesPerDay;
+    return minutesOfDay(t);
+  }
+
+  /// The blocks of the day, side by side where they run at the same time.
+  List<Widget> _blocks(BuildContext context, List<(int, int)> spans,
+      List<BlockColumn> layout, double width) {
+    // How many columns are readable here; two at least (a block and the count of the others).
+    final room = width ~/ _minBlockWidth;
+    final most = room < 2 ? 2 : room;
+    final blocks = <Widget>[];
+    final hidden = <int, List<int>>{};
+    for (var n = 0; n < items.length; n++) {
+      final place = layout[n];
+      if (place.columns > most && place.column >= most - 1) {
+        hidden.putIfAbsent(place.group, () => []).add(n);
+        continue;
+      }
+      final shown = place.columns > most
+          ? BlockColumn(n, place.column, most, group: place.group)
+          : place;
+      blocks.add(_block(context, items[n], spans[n], shown, width));
+    }
+    for (final group in hidden.values) {
+      var from = spans[group.first].$1;
+      var to = spans[group.first].$2;
+      for (final n in group) {
+        if (spans[n].$1 < from) from = spans[n].$1;
+        if (spans[n].$2 > to) to = spans[n].$2;
+      }
+      final height =
+          minutesToOffset(to - from).clamp(_minBlockHeight, double.infinity);
+      blocks.add(Positioned(
+        top: minutesToOffset(from),
+        left: width / most * (most - 1),
+        width: width / most,
+        height: height,
+        child: _MoreBlock(
+          key: Key('more-${dateKey(day)}-$from'),
+          items: [for (final n in group) items[n]],
+        ),
+      ));
+    }
+    return blocks;
   }
 
   Widget _block(BuildContext context, CalendarItem i, (int, int) span,
       BlockColumn place, double width) {
     final colWidth = width / place.columns;
+    final narrow = colWidth < _narrowBlockWidth;
     final height = (minutesToOffset(span.$2 - span.$1))
         .clamp(_minBlockHeight, double.infinity);
     final time =
@@ -1035,9 +1084,11 @@ class _DayColumnState extends ConsumerState<_DayColumn> {
     final project = i.project;
     // A short block has room for one line: the tag sits after the title. A
     // taller block gives the tag its own line under the title.
-    final inlineTag = project != null && height < 40;
-    final tagLine = project != null && !inlineTag;
-    final showTime = height >= (project != null ? 50 : 40);
+    final inlineTag = !narrow && project != null && height < 40;
+    final tagLine = !narrow && project != null && height >= 40;
+    final showTime = !narrow && height >= (project != null ? 50 : 40);
+    // A narrow block that is tall enough wraps its title.
+    final titleLines = narrow && height >= 40 ? 3 : 1;
     final body = _OpenDetails(
         item: i,
         child: Container(
@@ -1058,8 +1109,8 @@ class _DayColumnState extends ConsumerState<_DayColumn> {
               _accentBar(context, i, Key('block-accent-${i.type}-${i.id}')),
               Expanded(
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: narrow ? 2 : 5, vertical: 2),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1067,7 +1118,7 @@ class _DayColumnState extends ConsumerState<_DayColumn> {
                         children: [
                           Expanded(
                             child: Text(i.title,
-                                maxLines: 1,
+                                maxLines: titleLines,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context)
                                     .textTheme
@@ -1085,8 +1136,8 @@ class _DayColumnState extends ConsumerState<_DayColumn> {
                                 work: i.work,
                                 maxWidth: colWidth * 0.45),
                           ],
-                          if (i.isShared) _SharedMark(item: i),
-                          if (i.clippedStart)
+                          if (i.isShared && !narrow) _SharedMark(item: i),
+                          if (i.clippedStart && !narrow)
                             Tooltip(
                               message: 'Continues from previous day',
                               child: Icon(Icons.subdirectory_arrow_right,
@@ -1406,10 +1457,70 @@ class _OpenDetails extends ConsumerWidget {
             }
             return;
           }
-          item.isTask
-              ? showTaskDetails(context, taskId: item.id, title: item.title)
-              : showEventDetails(context, item);
+          _openItem(context, item);
         },
         child: child,
       );
+}
+
+/// Opens the pop-up of a task or of an event.
+void _openItem(BuildContext context, CalendarItem item) => item.isTask
+    ? showTaskDetails(context, taskId: item.id, title: item.title)
+    : showEventDetails(context, item);
+
+/// Stands for the blocks that have no room side by side: "+3". A tap lists them.
+class _MoreBlock extends StatelessWidget {
+  const _MoreBlock({required this.items, super.key});
+
+  final List<CalendarItem> items;
+
+  Future<void> _list(BuildContext context) async {
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final at = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final chosen = await showMenu<CalendarItem>(
+      context: context,
+      position:
+          RelativeRect.fromRect(at & box.size, Offset.zero & overlay.size),
+      items: [
+        for (final i in items)
+          PopupMenuItem(
+            key: Key('more-item-${i.id}'),
+            value: i,
+            child: Text('${hhmm(i.start!)}  ${i.title}',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+    );
+    if (chosen != null && context.mounted) _openItem(context, chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: [for (final i in items) i.title].join('\n'),
+      triggerMode: TooltipTriggerMode.manual,
+      child: Padding(
+        padding: const EdgeInsets.all(1),
+        child: Material(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(Corner.sm),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(Corner.sm),
+            onTap: () => _list(context),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('+${items.length}',
+                    style: Theme.of(context).textTheme.labelSmall),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

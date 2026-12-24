@@ -21,6 +21,7 @@ class ThemePicker extends ConsumerStatefulWidget {
     required this.initialSelection,
     required this.onSelectionChanged,
     this.onClose,
+    this.single = false,
     super.key,
   });
 
@@ -35,6 +36,9 @@ class ThemePicker extends ConsumerStatefulWidget {
 
   /// Optional close action for a dialog or embedded picker.
   final VoidCallback? onClose;
+
+  /// Only one theme can be chosen, as for a swap.
+  final bool single;
 
   @override
   ConsumerState<ThemePicker> createState() => _ThemePickerState();
@@ -66,6 +70,7 @@ class _ThemePickerState extends ConsumerState<ThemePicker> {
       if (_selected.containsKey(theme.projectId)) {
         _selected.remove(theme.projectId);
       } else {
+        if (widget.single) _selected.clear();
         _selected[theme.projectId] = theme;
       }
     });
@@ -278,7 +283,7 @@ class _ThemePickerState extends ConsumerState<ThemePicker> {
           onChanged: (value) => setState(() => _query = value.trim()),
         ),
         const SizedBox(height: Space.sm),
-        if (_selected.length < 3 || _selected.length > 5)
+        if (!widget.single && (_selected.length < 3 || _selected.length > 5))
           Text(
             _selected.isEmpty
                 ? 'Three to five themes is usual. You can save any number.'

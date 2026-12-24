@@ -10,6 +10,7 @@ import '../../core/app_selection.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
+import 'discard_guard.dart';
 import 'new_task_providers.dart';
 import 'picker_field.dart';
 import 'planner_providers.dart';
@@ -99,6 +100,20 @@ class _NewTaskDialogState extends ConsumerState<NewTaskDialog> {
 
   bool get _canCreate =>
       !_busy && _title.text.trim().isNotEmpty && _project != null;
+
+  /// The user typed or chose something that a close would lose.
+  bool get _dirty {
+    final start = widget.start;
+    final day =
+        start == null ? null : DateTime(start.year, start.month, start.day);
+    final time =
+        start == null || widget.allDay ? null : TimeOfDay.fromDateTime(start);
+    return _title.text.trim().isNotEmpty ||
+        _labels.isNotEmpty ||
+        _labelField.text.trim().isNotEmpty ||
+        _date != day ||
+        _time != time;
+  }
 
   /// The project that the field starts with: the last one used, else the first.
   TaskProject? _defaultProject(List<TaskProject> all) {
@@ -205,35 +220,42 @@ class _NewTaskDialogState extends ConsumerState<NewTaskDialog> {
   @override
   Widget build(BuildContext context) {
     final projects = ref.watch(taskProjectsProvider);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _create,
-      },
-      child: AlertDialog(
-        key: const Key('new-task-dialog'),
-        title: const Text('New task'),
-        content: SizedBox(
-          width: _dialogWidth,
-          child: projects.when(
-            loading: () => const SizedBox(
-                height: 80, child: Center(child: CircularProgressIndicator())),
-            error: (e, _) =>
-                Text(apiErrorMessage(e), key: const Key('new-task-load-error')),
-            data: (all) => all.isEmpty ? _noApp() : _form(all),
+    return DiscardGuard(
+      dirty: _dirty,
+      busy: _busy,
+      message: 'The task is not created.',
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true):
+              _create,
+        },
+        child: AlertDialog(
+          key: const Key('new-task-dialog'),
+          title: const Text('New task'),
+          content: SizedBox(
+            width: _dialogWidth,
+            child: projects.when(
+              loading: () => const SizedBox(
+                  height: 80,
+                  child: Center(child: CircularProgressIndicator())),
+              error: (e, _) => Text(apiErrorMessage(e),
+                  key: const Key('new-task-load-error')),
+              data: (all) => all.isEmpty ? _noApp() : _form(all),
+            ),
           ),
+          actions: [
+            TextButton(
+              key: const Key('new-task-cancel'),
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('new-task-create'),
+              onPressed: _canCreate ? _create : null,
+              child: const Text('Create task'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            key: const Key('new-task-cancel'),
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('new-task-create'),
-            onPressed: _canCreate ? _create : null,
-            child: const Text('Create task'),
-          ),
-        ],
       ),
     );
   }

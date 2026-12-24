@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import 'month_models.dart';
 
@@ -88,7 +89,8 @@ class _KeyResultRow extends StatelessWidget {
               '${result['goal_title'] ?? 'Key result'}: '
               '${result['metric'] ?? ''}',
               style: text.bodyMedium),
-          Text('Start $start · Latest $current${at == null ? '' : ' · $at'}',
+          Text(
+              'Start $start · Latest $current${at == null ? '' : ' · ${localStamp(at)}'}',
               style: text.bodySmall),
           Text('Target $target · Deadline $deadline', style: text.bodySmall),
           if (noUsable)

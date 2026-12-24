@@ -41,27 +41,48 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       });
 
   Future<void> _add() async {
-    final data = await showAppDialog<Map<String, Object?>>(
+    final name = await showAppDialog<String>(
       context: context,
-      builder: (_) => const _AddUserDialog(),
+      builder: (_) => _AddUserDialog(
+        save: (data) => _send(() async {
+          await ref.read(dioProvider).post<void>('/users', data: data);
+        }),
+      ),
     );
-    if (data == null) return;
-    await _run(() async {
-      await ref.read(dioProvider).post<void>('/users', data: data);
-    });
+    if (name != null) _done('Added $name.');
   }
 
   Future<void> _reset(AdminUser u) async {
-    final password = await showAppDialog<String>(
+    final saved = await showAppDialog<bool>(
       context: context,
-      builder: (_) => _ResetPasswordDialog(username: u.username),
+      builder: (_) => _ResetPasswordDialog(
+        username: u.username,
+        save: (password) => _send(() async {
+          await ref
+              .read(dioProvider)
+              .patch<void>('/users/${u.id}', data: {'password': password});
+        }),
+      ),
     );
-    if (password == null) return;
-    await _run(() async {
-      await ref
-          .read(dioProvider)
-          .patch<void>('/users/${u.id}', data: {'password': password});
-    });
+    if (saved == true) _done('Changed the password of ${u.username}.');
+  }
+
+  /// Runs a request of a dialog; answers the error message, or null.
+  Future<String?> _send(Future<void> Function() request) async {
+    try {
+      await request();
+      return null;
+    } on Object catch (e) {
+      return apiErrorMessage(e);
+    }
+  }
+
+  void _done(String message) {
+    if (!mounted) return;
+    setState(() => _error = null);
+    ref.invalidate(usersProvider);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _delete(AdminUser u) async {
@@ -94,6 +115,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   @override
   Widget build(BuildContext context) {
     final users = ref.watch(usersProvider);
+    final own = ref.watch(ownUserIdProvider).valueOrNull;
     return AppShell(
       title: 'Users',
       backTo: '/admin',
@@ -135,29 +157,38 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                     ListTile(
                       key: Key('user-${u.id}'),
                       title: Text(u.username),
-                      subtitle: Text([
-                        if (u.isAdmin) 'Admin',
-                        if (u.disabled) 'Disabled',
-                        u.timezone,
-                      ].join(' - ')),
-                      trailing: Wrap(spacing: 4, children: [
-                        TextButton(
-                          key: Key('toggle-${u.id}'),
-                          onPressed: () => _toggle(u),
-                          child: Text(u.disabled ? 'Enable' : 'Disable'),
-                        ),
-                        TextButton(
-                          key: Key('reset-${u.id}'),
-                          onPressed: () => _reset(u),
-                          child: const Text('Reset password'),
-                        ),
-                        IconButton(
-                          key: Key('delete-${u.id}'),
-                          tooltip: 'Delete',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _delete(u),
-                        ),
-                      ]),
+                      // The buttons go below the name: on a phone they would
+                      // leave no room for it beside them.
+                      subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text([
+                              if (u.isAdmin) 'Admin',
+                              if (u.disabled) 'Disabled',
+                              u.timezone,
+                            ].join(' - ')),
+                            Wrap(spacing: 4, children: [
+                              if (u.id != own)
+                                TextButton(
+                                  key: Key('toggle-${u.id}'),
+                                  onPressed: () => _toggle(u),
+                                  child:
+                                      Text(u.disabled ? 'Enable' : 'Disable'),
+                                ),
+                              TextButton(
+                                key: Key('reset-${u.id}'),
+                                onPressed: () => _reset(u),
+                                child: const Text('Reset password'),
+                              ),
+                              if (u.id != own)
+                                IconButton(
+                                  key: Key('delete-${u.id}'),
+                                  tooltip: 'Delete',
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () => _delete(u),
+                                ),
+                            ]),
+                          ]),
                     ),
                 ],
               ),
@@ -169,14 +200,50 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   }
 }
 
+/// The busy state and the error of a dialog that saves before it closes.
+mixin _Saving<T extends StatefulWidget> on State<T> {
+  bool busy = false;
+  String? error;
+
+  Future<void> save(Future<String?> Function() request, Object result) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final problem = await request();
+    if (!mounted) return;
+    if (problem == null) {
+      Navigator.of(context).pop(result);
+    } else {
+      setState(() {
+        busy = false;
+        error = problem;
+      });
+    }
+  }
+
+  Widget errorText() => error == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: Space.md),
+          child: Text(error!,
+              key: const Key('user-dialog-error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        );
+}
+
 class _AddUserDialog extends StatefulWidget {
-  const _AddUserDialog();
+  const _AddUserDialog({required this.save});
+
+  final Future<String?> Function(Map<String, Object?> data) save;
 
   @override
   State<_AddUserDialog> createState() => _AddUserDialogState();
 }
 
-class _AddUserDialogState extends State<_AddUserDialog> {
+class _AddUserDialogState extends State<_AddUserDialog>
+    with _Saving<_AddUserDialog> {
   final _name = TextEditingController();
   final _pass = TextEditingController();
   bool _admin = false;
@@ -188,29 +255,46 @@ class _AddUserDialogState extends State<_AddUserDialog> {
     super.dispose();
   }
 
+  void _submit() {
+    final name = _name.text.trim();
+    save(
+        () => widget.save({
+              'username': name,
+              'password': _pass.text,
+              'is_admin': _admin,
+            }),
+        name);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Add user'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(
-          key: const Key('new-username'),
-          controller: _name,
-          decoration: const InputDecoration(labelText: 'Username'),
-        ),
-        TextField(
-          key: const Key('new-password'),
-          controller: _pass,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Password'),
-        ),
-        SwitchListTile(
-          key: const Key('new-admin'),
-          title: const Text('Administrator'),
-          value: _admin,
-          onChanged: (v) => setState(() => _admin = v),
-        ),
-      ]),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            key: const Key('new-username'),
+            controller: _name,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Username'),
+          ),
+          TextField(
+            key: const Key('new-password'),
+            controller: _pass,
+            obscureText: true,
+            decoration: const InputDecoration(
+                labelText: 'Password', helperText: 'Use 8 or more characters.'),
+            onSubmitted: (_) => _submit(),
+          ),
+          SwitchListTile(
+            key: const Key('new-admin'),
+            title: const Text('Administrator'),
+            value: _admin,
+            onChanged: (v) => setState(() => _admin = v),
+          ),
+          errorText(),
+        ]),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -218,11 +302,7 @@ class _AddUserDialogState extends State<_AddUserDialog> {
         ),
         FilledButton(
           key: const Key('new-save'),
-          onPressed: () => Navigator.of(context).pop(<String, Object?>{
-            'username': _name.text.trim(),
-            'password': _pass.text,
-            'is_admin': _admin,
-          }),
+          onPressed: busy ? null : _submit,
           child: const Text('Add'),
         ),
       ],
@@ -231,15 +311,17 @@ class _AddUserDialogState extends State<_AddUserDialog> {
 }
 
 class _ResetPasswordDialog extends StatefulWidget {
-  const _ResetPasswordDialog({required this.username});
+  const _ResetPasswordDialog({required this.username, required this.save});
 
   final String username;
+  final Future<String?> Function(String password) save;
 
   @override
   State<_ResetPasswordDialog> createState() => _ResetPasswordDialogState();
 }
 
-class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
+class _ResetPasswordDialogState extends State<_ResetPasswordDialog>
+    with _Saving<_ResetPasswordDialog> {
   final _pass = TextEditingController();
 
   @override
@@ -248,16 +330,25 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
     super.dispose();
   }
 
+  void _submit() => save(() => widget.save(_pass.text), true);
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text('Reset password for ${widget.username}'),
-      content: TextField(
-        key: const Key('reset-password'),
-        controller: _pass,
-        obscureText: true,
-        decoration: const InputDecoration(labelText: 'New password'),
-      ),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          key: const Key('reset-password'),
+          controller: _pass,
+          autofocus: true,
+          obscureText: true,
+          decoration: const InputDecoration(
+              labelText: 'New password',
+              helperText: 'Use 8 or more characters.'),
+          onSubmitted: (_) => _submit(),
+        ),
+        errorText(),
+      ]),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -265,7 +356,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
         ),
         FilledButton(
           key: const Key('reset-save'),
-          onPressed: () => Navigator.of(context).pop(_pass.text),
+          onPressed: busy ? null : _submit,
           child: const Text('Save'),
         ),
       ],

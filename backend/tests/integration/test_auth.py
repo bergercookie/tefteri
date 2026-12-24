@@ -2,9 +2,11 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from httpx import ASGITransport, AsyncClient
 
+from tefteri.auth.passwords import hash_password
 from tefteri.config import Settings
 from tefteri.main import create_app
 from tests.conftest import ADMIN_PASSWORD
@@ -160,3 +162,34 @@ async def test_cookie_is_secure_behind_https(make_settings: Callable[..., Settin
     ):
         r = await c.post(LOGIN, json={"username": "admin", "password": ADMIN_PASSWORD})
         assert "Secure" in r.headers["set-cookie"]
+
+
+async def test_a_restart_keeps_a_password_that_was_changed_in_tefteri(
+    make_settings: Callable[..., Settings], tmp_path: Path
+) -> None:
+    url = f"sqlite+aiosqlite:///{tmp_path / 'restart.db'}"
+
+    async def sign_in(settings: Settings, password: str, change_to: str | None = None) -> int:
+        app = create_app(settings)
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c,
+        ):
+            r = await c.post(LOGIN, json={"username": "admin", "password": password})
+            if change_to is not None:
+                changed = await c.post(
+                    "/api/v1/auth/password",
+                    json={"current_password": password, "new_password": change_to},
+                    headers={"Authorization": f"Bearer {r.json()['token']}"},
+                )
+                assert changed.status_code == 204, changed.text
+            return r.status_code
+
+    first = make_settings(database_url=url)
+    assert await sign_in(first, ADMIN_PASSWORD, change_to="changed in the app") == 200
+    # The same configuration again: the changed password stays.
+    assert await sign_in(first, "changed in the app") == 200
+    assert await sign_in(first, ADMIN_PASSWORD) == 401
+    # A new hash in the configuration replaces it.
+    new = make_settings(database_url=url, admin_password_hash=hash_password("from the operator"))
+    assert await sign_in(new, "from the operator") == 200

@@ -8,13 +8,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/app_selection.dart';
 import '../../core/calendar_color.dart';
 import '../../core/html_description.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
-import '../planner/details_dialogs.dart' show showTaskDetails;
+import '../planner/details_dialogs.dart' show showEventDetails, showTaskDetails;
+import '../planner/no_task_app.dart';
+import '../planner/planner_providers.dart' show plannerActionsProvider;
 import '../settings/connection_models.dart';
 import '../settings/sync_controller.dart';
 import 'daily_note_button.dart';
@@ -40,6 +43,9 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
   late DateTime _date;
   String? _error;
   String? _connectionId;
+
+  /// A task is being added: a second Enter must not add it twice.
+  bool _adding = false;
   final _titleCtl = TextEditingController();
   late final StateController<DateTime?> _noteDay;
   final _scroll = ScrollController();
@@ -112,7 +118,7 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
     }
     if (!mounted) return false;
     setState(() => _error = null);
-    ref.invalidate(dayViewProvider(_key));
+    ref.read(plannerActionsProvider).refresh();
     return true;
   }
 
@@ -133,10 +139,84 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
           _error = 'No task app is connected. Open Connections to add one.');
       return;
     }
-    final ok = await _run(() => ref
-        .read(planningApiProvider)
-        .createTask(connectionId: id, title: title));
-    if (ok) _titleCtl.clear();
+    if (_adding) return;
+    setState(() => _adding = true);
+    final api = ref.read(planningApiProvider);
+    final day = _date;
+    final PlanTask task;
+    try {
+      task = await api.createTask(connectionId: id, title: title);
+    } on DioException catch (e) {
+      if (mounted) {
+        setState(() {
+          _adding = false;
+          _error = apiErrorMessage(e);
+        });
+      }
+      return;
+    }
+    // The task exists now, so the field is empty even when the day cannot be set.
+    if (mounted) _titleCtl.clear();
+    String? problem;
+    try {
+      await api.scheduleTaskOnDate(task.id, day);
+    } on DioException catch (e) {
+      problem = 'The task was added, but its day could not be set: '
+          '${apiErrorMessage(e)}';
+    }
+    if (!mounted) return;
+    setState(() {
+      _adding = false;
+      _error = problem;
+    });
+    ref.read(plannerActionsProvider).refresh();
+  }
+
+  /// Asks, then deletes the task in the task app.
+  Future<void> _delete(PlanTask t) async {
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('task-delete-confirm'),
+        title: const Text('Delete this task?'),
+        content: Text(
+            '\u201c${t.title}\u201d is deleted in the app that holds it too.'),
+        actions: [
+          TextButton(
+              key: const Key('task-delete-cancel'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: const Key('task-delete-confirm-yes'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (sure == true && mounted) {
+      await _run(() => ref.read(planningApiProvider).deleteTask(t.id));
+    }
+  }
+
+  /// Opens the pop-up of an event. The day view holds only a part of an event, so the whole
+  /// one is read from the calendar.
+  Future<void> _openEntry(PlanEntry e) async {
+    final day = DateTime(_date.year, _date.month, _date.day);
+    try {
+      final items = await ref
+          .read(planningApiProvider)
+          .calendar(day, DateTime(day.year, day.month, day.day + 1));
+      final found = items.where((i) => !i.isTask && i.id == e.id);
+      if (!mounted) return;
+      if (found.isEmpty) {
+        // It is gone since the day was loaded.
+        ref.read(plannerActionsProvider).refresh();
+        return;
+      }
+      await showEventDetails(context, found.first);
+    } on DioException catch (error) {
+      if (mounted) setState(() => _error = apiErrorMessage(error));
+    }
   }
 
   void _today() {
@@ -174,6 +254,11 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<SyncState>(syncControllerProvider, (prev, next) {
+      if (prev != null && prev.busy && !next.busy) {
+        ref.read(plannerActionsProvider).refresh();
+      }
+    });
     final view = ref.watch(dayViewProvider(_key));
     return AppShell(
       title: 'Day $_key',
@@ -272,7 +357,7 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
             key: const Key('quick-add-button'),
             tooltip: 'Add task',
             icon: const Icon(Icons.add),
-            onPressed: _addTask,
+            onPressed: _adding ? null : _addTask,
           ),
         ],
       ),
@@ -337,7 +422,10 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                     key: anchorToday && upcoming == -1 ? _anchorKey : null,
                     child: Text('Tasks', style: theme.titleMedium),
                   ),
-                  if (v.tasks.isEmpty) const Text('No tasks.'),
+                  if (v.tasks.isEmpty)
+                    noTaskApp(ref)
+                        ? const NoTaskApp()
+                        : const Text('No tasks.'),
                   for (final t in ([...v.tasks]..sort(compareByDue)))
                     _taskTile(t),
                   const SizedBox(height: 16),
@@ -360,8 +448,7 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
         : '${hhmm(e.start!.toLocal())} - '
             '${e.end == null ? '' : hhmm(e.end!.toLocal())}';
     final place = (e.location?.isNotEmpty ?? false) ? ' - ${e.location}' : '';
-    final tile = DecoratedBox(
-      key: Key('entry-${e.id}'),
+    final body = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.rule)),
       ),
@@ -400,6 +487,12 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
         ),
       ),
     );
+    // A tap on the row opens the event.
+    final tile = InkWell(
+      key: Key('entry-${e.id}'),
+      onTap: () => _openEntry(e),
+      child: body,
+    );
     // An event that is over is grayed out.
     return past
         ? Opacity(key: Key('entry-past-${e.id}'), opacity: 0.45, child: tile)
@@ -419,10 +512,16 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
     if (mounted) ref.invalidate(dayViewProvider(_key));
   }
 
-  /// When the task is due on this day: its time, or "All day".
+  /// When the task is on this day: the hours of its block, its due time, or "All day". The
+  /// due time is the end of the block, as in the task list of the planner.
   String _dueText(PlanTask t) {
-    final start = t.scheduledStart?.toLocal() ?? t.dueAt?.toLocal();
-    return t.allDay || start == null ? 'All day' : 'Due ${hhmm(start)}';
+    final start = t.scheduledStart?.toLocal();
+    final end = t.scheduledEnd?.toLocal();
+    if (!t.allDay && start != null && end != null) {
+      return '${hhmm(start)} - ${hhmm(end)}';
+    }
+    final due = t.dueAt?.toLocal();
+    return t.allDay || due == null ? 'All day' : 'Due ${hhmm(due)}';
   }
 
   Widget _taskTile(PlanTask t) {
@@ -487,8 +586,7 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
               key: Key('delete-${t.id}'),
               tooltip: 'Delete task',
               icon: const Icon(Icons.delete_outline),
-              onPressed: () =>
-                  _run(() => ref.read(planningApiProvider).deleteTask(t.id)),
+              onPressed: () => _delete(t),
             ),
           ],
         ),

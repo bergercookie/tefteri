@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
 import '../../core/app_selection.dart';
+import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import 'month_api.dart';
 import 'month_controller.dart';
@@ -150,7 +151,7 @@ class _VersionRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text('Version $number · ${version['taken_at'] ?? ''}'
+            child: Text('Version $number · ${localStamp(version['taken_at'])}'
                 '${current ? ' · Current' : ''}'),
           ),
           if (!current)

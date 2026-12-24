@@ -44,7 +44,9 @@ class _TargetFieldState extends State<TargetField> {
   @override
   void didUpdateWidget(covariant TargetField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialValue != widget.initialValue) {
+    // Do not rewrite text that already means the value: that moves the cursor.
+    if (oldWidget.initialValue != widget.initialValue &&
+        int.tryParse(_controller.text.trim()) != widget.initialValue) {
       _controller.text = widget.initialValue?.toString() ?? '';
     }
   }
@@ -86,6 +88,8 @@ class _TargetFieldState extends State<TargetField> {
           hintText: 'No target',
           helperText: _error == null ? 'Milestones, not hours or time.' : null,
           errorText: _error,
+          helperMaxLines: 2,
+          errorMaxLines: 4,
           isDense: true,
         ),
         onChanged: _edit,

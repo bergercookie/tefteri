@@ -10,6 +10,7 @@ import '../../core/app_selection.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../projects/term_hint.dart';
+import '../settings/sync_controller.dart';
 import 'month_controller.dart';
 import 'month_models.dart';
 import 'review_categories_section.dart';
@@ -65,6 +66,11 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
 
   Future<void> _finish() async {
     final controller = ref.read(monthReviewProvider(widget.month).notifier);
+    if (controller.draft.hasInvalidValue) {
+      setState(() => _error = 'A new value is not a number. Correct it or '
+          'clear it, then finish the review.');
+      return;
+    }
     if (widget.review.stored) {
       final confirmVersion = await showAppDialog<bool>(
         context: context,
@@ -214,8 +220,24 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
     return 'later';
   }
 
+  String? _replacementFor(String projectId) {
+    final decision = ref
+            .read(monthReviewProvider(widget.month).notifier)
+            .decisions[projectId] ??
+        (widget.review.snapshot['decisions'] as List? ?? const [])
+            .whereType<Map>()
+            .where((raw) => '${raw['project_id']}' == projectId)
+            .firstOrNull;
+    return decision?['replacement_project_id'] as String?;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // A sync can change the live draft: read it again.
+    ref.listen(syncControllerProvider, (previous, next) {
+      if (previous == null || !previous.busy || next.busy) return;
+      ref.read(monthReviewProvider(widget.month).notifier).load();
+    });
     final controller = ref.read(monthReviewProvider(widget.month).notifier);
     final snapshot = widget.review.snapshot;
     final themes = snapshot['themes'] as List? ?? const [];
@@ -290,6 +312,7 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
                 ReviewKeyResultsSection(
                   snapshot: snapshot,
                   values: controller.values,
+                  texts: controller.draft.texts,
                   onValueChanged: controller.setValue,
                 ),
                 const SizedBox(height: Space.xl),
@@ -317,6 +340,7 @@ class _ReviewContentState extends ConsumerState<_ReviewContent> {
                         month: widget.month,
                         theme: theme,
                         initialDecision: _decisionFor(id),
+                        replacementId: _replacementFor(id),
                         onChanged: (decision, {String? replacementProjectId}) =>
                             controller.setDecision(
                           id,

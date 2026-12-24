@@ -16,13 +16,16 @@ import '../../core/reminder_text.dart';
 import '../../theme/theme.dart';
 import '../daily/daily_providers.dart' show dailyClockProvider;
 import '../settings/planner_settings_card.dart' show userSettingsProvider;
+import 'discard_guard.dart';
 import 'invitee_picker.dart';
 import 'picker_field.dart';
 import 'planner_providers.dart';
 import 'shared_events.dart';
 
 /// Loads one task from the server, by id.
-final taskDetailProvider = FutureProvider.family<PlanTask, String>(
+/// Not kept after the pop-up closes: the next one reads the task again, so it never shows a
+/// copy from before a change.
+final taskDetailProvider = FutureProvider.autoDispose.family<PlanTask, String>(
     (ref, id) => ref.watch(planningApiProvider).task(id));
 
 /// Loads the reminder of one task from its task app, by task id.
@@ -157,11 +160,16 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
     try {
       await action(ref.read(planningApiProvider));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e));
+      if (mounted) {
+        setState(() => _error = apiErrorMessage(e));
+        // A part of the change can be saved already (the text, then not the day).
+        ref.read(plannerActionsProvider).refresh();
+      }
       return;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (!mounted) return;
     ref.read(plannerActionsProvider).refresh();
     if (closeAfter) {
       if (mounted) Navigator.of(context).pop();
@@ -281,31 +289,8 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
     );
   }
 
-  Future<void> _close() async {
-    if (!_dirty) {
-      Navigator.of(context).pop();
-      return;
-    }
-    final discard = await showAppDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const Key('task-discard-confirm'),
-        title: const Text('Discard your changes?'),
-        content: const Text('The task keeps its old values.'),
-        actions: [
-          TextButton(
-              key: const Key('task-discard-keep'),
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Keep editing')),
-          FilledButton(
-              key: const Key('task-discard-yes'),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Discard')),
-        ],
-      ),
-    );
-    if (discard == true && mounted) Navigator.of(context).pop();
-  }
+  /// The Cancel or Close button. With changes, the guard asks first.
+  void _close() => Navigator.of(context).maybePop();
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
@@ -450,6 +435,16 @@ class _TaskDetailsDialogState extends ConsumerState<TaskDetailsDialog> {
     });
     final task = _base ?? loaded.valueOrNull;
     if (_base == null && task != null) _load(task);
+    return DiscardGuard(
+        dirty: _dirty,
+        busy: _busy,
+        message: 'The task keeps its old values.',
+        keyPrefix: 'task-discard',
+        child: _dialog(context, task, loaded));
+  }
+
+  Widget _dialog(
+      BuildContext context, PlanTask? task, AsyncValue<PlanTask> loaded) {
     return AlertDialog(
       key: const Key('task-details'),
       title: Row(
@@ -745,11 +740,13 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
       : _event.end!.toLocal().difference(_start);
 
   late final _title = TextEditingController(text: _event.title);
-  late final _day = TextEditingController(text: formatDay(_start));
-  late final _time =
-      TextEditingController(text: formatTime(TimeOfDay.fromDateTime(_start)));
-  late final _lengthCtl = TextEditingController(
-      text: formatEventLength(_length.inMinutes > 0 ? _length : Duration.zero));
+  late final _day = TextEditingController(text: _initialDay);
+  late final _time = TextEditingController(text: _initialTime);
+  late final _lengthCtl = TextEditingController(text: _initialLength);
+  late final String _initialDay = formatDay(_start);
+  late final String _initialTime = formatTime(TimeOfDay.fromDateTime(_start));
+  late final String _initialLength =
+      formatEventLength(_length.inMinutes > 0 ? _length : Duration.zero);
   late final _location = TextEditingController(text: _event.location ?? '');
   late final _description =
       TextEditingController(text: _event.description ?? '');
@@ -791,9 +788,21 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
   TimeOfDay? get _timeValue => parseTime(_time.text);
   Duration? get _lengthValue => parseEventLength(_lengthCtl.text);
 
+  /// The user changed the day, the start or the length.
+  bool get _timeTouched =>
+      _timed &&
+      (_day.text != _initialDay ||
+          _time.text != _initialTime ||
+          _lengthCtl.text != _initialLength);
+
+  /// The length to save. A length that was not edited stays as it is, also when it is one
+  /// that cannot be typed (none, or more than two weeks).
+  Duration? get _wantedLength =>
+      _lengthCtl.text == _initialLength ? _length : _lengthValue;
+
   bool get _timeOk =>
-      !_timed ||
-      (_dayValue != null && _timeValue != null && _lengthValue != null);
+      !_timeTouched ||
+      (_dayValue != null && _timeValue != null && _wantedLength != null);
 
   /// The new start, or null while the day or the time is not valid.
   DateTime? get _newStart {
@@ -805,10 +814,12 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
   }
 
   bool get _timeChanged {
-    if (!_timed) return false;
+    if (!_timeTouched) return false;
     final s = _newStart;
-    final l = _lengthValue;
-    return s != _start || (l != null && l != _length);
+    final l = _wantedLength;
+    final old = DateTime(
+        _start.year, _start.month, _start.day, _start.hour, _start.minute);
+    return (s != null && s != old) || (l != null && l != _length);
   }
 
   bool get _textChanged =>
@@ -892,7 +903,7 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
     if (_invitees.problem != null) return;
     final invite = _invitees.attendees(standard);
     final start = _timeChanged ? _newStart : null;
-    final end = start?.add(_lengthValue!);
+    final end = start?.add(_wantedLength!);
     setState(() {
       _busy = true;
       _error = null;
@@ -1086,184 +1097,197 @@ class _EventDetailsDialogState extends ConsumerState<EventDetailsDialog> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final newStart = _newStart;
-    final length = _lengthValue;
+    final length = _wantedLength;
     final end = _timed && newStart != null && length != null
         ? newStart.add(length)
         : null;
     const gap = SizedBox(height: Space.md);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
-      },
-      child: AlertDialog(
-        key: const Key('event-details'),
-        title: const Text('Event', key: Key('event-details-title')),
-        content: SizedBox(
-          width: _dialogWidth,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.sm),
-                    child: Text(_error!,
-                        key: const Key('event-edit-error'),
-                        style: TextStyle(color: scheme.error)),
-                  ),
-                if (!_editable)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.sm),
-                    child: Text(
-                      'This calendar is read-only, so the event cannot be '
-                      'changed here.',
-                      key: const Key('event-edit-readonly'),
-                      style: text.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
+    final dirty = _editable &&
+        (_textChanged ||
+            _timeChanged ||
+            (_timeTouched && !_timeOk) ||
+            _invitees.count > 0 ||
+            _typedInvitee);
+    return DiscardGuard(
+      dirty: dirty,
+      busy: _busy,
+      message: 'The event keeps its old values.',
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
+        },
+        child: AlertDialog(
+          key: const Key('event-details'),
+          title: const Text('Event', key: Key('event-details-title')),
+          content: SizedBox(
+            width: _dialogWidth,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.sm),
+                      child: Text(_error!,
+                          key: const Key('event-edit-error'),
+                          style: TextStyle(color: scheme.error)),
                     ),
-                  ),
-                TextField(
-                  key: const Key('event-edit-title'),
-                  controller: _title,
-                  autofocus: _editable,
-                  enabled: _editable && !_busy,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Title'),
-                  onChanged: (_) => setState(() {}),
-                ),
-                gap,
-                if (_timed) ...[
-                  _typedField(
-                    name: 'day',
-                    controller: _day,
-                    label: 'Day',
-                    hint: 'YYYYMMDD',
-                    standard: () {
-                      final d = _dayValue;
-                      return d == null ? null : formatDay(d);
-                    },
-                    valid: _dayValue != null,
-                    problem: 'Type the day as YYYYMMDD',
-                    icon: Icons.calendar_today_outlined,
-                    pickTooltip: 'Pick a day',
-                    onPick: _pickDate,
-                    onChanged: _typed,
+                  if (!_editable)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.sm),
+                      child: Text(
+                        'This calendar is read-only, so the event cannot be '
+                        'changed here.',
+                        key: const Key('event-edit-readonly'),
+                        style: text.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  TextField(
+                    key: const Key('event-edit-title'),
+                    controller: _title,
+                    autofocus: _editable,
+                    enabled: _editable && !_busy,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Title'),
+                    onChanged: (_) => setState(() {}),
                   ),
                   gap,
-                  _typedField(
-                    name: 'start',
-                    controller: _time,
-                    label: 'Starts at',
-                    hint: 'HHmm',
-                    standard: () {
-                      final t = _timeValue;
-                      return t == null ? null : formatTime(t);
-                    },
-                    valid: _timeValue != null,
-                    problem: 'Type the time as HHmm',
-                    icon: Icons.schedule_outlined,
-                    pickTooltip: 'Pick a time',
-                    onPick: _pickTime,
-                    onChanged: _typed,
-                  ),
-                  gap,
-                  _typedField(
-                    name: 'length',
-                    controller: _lengthCtl,
-                    label: 'Length',
-                    hint: '1h30',
-                    standard: () {
-                      final d = _lengthValue;
-                      return d == null ? null : formatEventLength(d);
-                    },
-                    valid: _lengthValue != null,
-                    problem: 'Type minutes or hours, such as 45m or 1h30',
-                  ),
-                  if (end != null)
+                  if (_timed) ...[
+                    _typedField(
+                      name: 'day',
+                      controller: _day,
+                      label: 'Day',
+                      hint: 'YYYYMMDD',
+                      standard: () {
+                        final d = _dayValue;
+                        return d == null ? null : formatDay(d);
+                      },
+                      valid: _dayValue != null,
+                      problem: 'Type the day as YYYYMMDD',
+                      icon: Icons.calendar_today_outlined,
+                      pickTooltip: 'Pick a day',
+                      onPick: _pickDate,
+                      onChanged: _typed,
+                    ),
+                    gap,
+                    _typedField(
+                      name: 'start',
+                      controller: _time,
+                      label: 'Starts at',
+                      hint: 'HHmm',
+                      standard: () {
+                        final t = _timeValue;
+                        return t == null ? null : formatTime(t);
+                      },
+                      valid: _timeValue != null,
+                      problem: 'Type the time as HHmm',
+                      icon: Icons.schedule_outlined,
+                      pickTooltip: 'Pick a time',
+                      onPick: _pickTime,
+                      onChanged: _typed,
+                    ),
+                    gap,
+                    _typedField(
+                      name: 'length',
+                      controller: _lengthCtl,
+                      label: 'Length',
+                      hint: '1h30',
+                      standard: () {
+                        final d = _lengthValue;
+                        return d == null ? null : formatEventLength(d);
+                      },
+                      valid: _wantedLength != null,
+                      problem: 'Type minutes or hours, such as 45m or 1h30',
+                    ),
+                    if (end != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.xs),
+                        child: Text('Ends ${formatDay(end)} ${hhmm(end)}',
+                            key: const Key('event-edit-ends'),
+                            style: text.bodySmall),
+                      ),
+                  ] else
+                    _Row(
+                        'When',
+                        _event.start == null
+                            ? ''
+                            : '${dateKey(_start)}, all day',
+                        'when'),
+                  if (!_timed && _editable)
                     Padding(
                       padding: const EdgeInsets.only(top: Space.xs),
-                      child: Text('Ends ${formatDay(end)} ${hhmm(end)}',
-                          key: const Key('event-edit-ends'),
-                          style: text.bodySmall),
+                      child: Text(
+                        'The time of an all-day event cannot be changed here.',
+                        key: const Key('event-edit-allday-note'),
+                        style: text.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
                     ),
-                ] else
-                  _Row(
-                      'When',
-                      _event.start == null ? '' : '${dateKey(_start)}, all day',
-                      'when'),
-                if (!_timed && _editable)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.xs),
-                    child: Text(
-                      'The time of an all-day event cannot be changed here.',
-                      key: const Key('event-edit-allday-note'),
-                      style: text.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
+                  gap,
+                  TextField(
+                    key: const Key('event-edit-location'),
+                    controller: _location,
+                    enabled: _editable && !_busy,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Place'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  gap,
+                  _descriptionField(text),
+                  if (_editable)
+                    InviteePicker(
+                      selection: _invitees,
+                      busy: _busy,
+                      keyPrefix: 'event-edit',
+                      note: 'People who are invited already stay invited. '
+                          'The calendar app sends an invitation to the people '
+                          'that you add here.',
                     ),
-                  ),
-                gap,
-                TextField(
-                  key: const Key('event-edit-location'),
-                  controller: _location,
-                  enabled: _editable && !_busy,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Place'),
-                  onChanged: (_) => setState(() {}),
-                ),
-                gap,
-                _descriptionField(text),
-                if (_editable)
-                  InviteePicker(
-                    selection: _invitees,
-                    busy: _busy,
-                    keyPrefix: 'event-edit',
-                    note: 'People who are invited already stay invited. '
-                        'The calendar app sends an invitation to the people '
-                        'that you add here.',
-                  ),
-                gap,
-                const _Row('Type', 'Calendar event', 'type'),
-                if (_event.calendarNames.isNotEmpty)
-                  _Row(_event.isShared ? 'Calendars' : 'Calendar',
-                      calendarsLine(_event)!, 'calendar'),
-                if (_event.isShared && _editable)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.xs),
-                    child: Text(
-                      'This event is in more than one calendar. A change here '
-                      'is made in ${_event.calendar ?? 'the first one'} only.',
-                      key: const Key('event-edit-shared'),
-                      style: text.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
+                  gap,
+                  const _Row('Type', 'Calendar event', 'type'),
+                  if (_event.calendarNames.isNotEmpty)
+                    _Row(_event.isShared ? 'Calendars' : 'Calendar',
+                        calendarsLine(_event)!, 'calendar'),
+                  if (_event.isShared && _editable)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.xs),
+                      child: Text(
+                        'This event is in more than one calendar. A change here '
+                        'is made in ${_event.calendar ?? 'the first one'} only.',
+                        key: const Key('event-edit-shared'),
+                        style: text.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        actions: [
-          // Only for an event that can be changed: a calendar that is read-only refuses it.
-          if (_editable)
+          actions: [
+            // Only for an event that can be changed: a calendar that is read-only refuses it.
+            if (_editable)
+              TextButton(
+                key: const Key('event-delete'),
+                style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error),
+                onPressed: _busy ? null : _delete,
+                child: const Text('Delete'),
+              ),
             TextButton(
-              key: const Key('event-delete'),
-              style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error),
-              onPressed: _busy ? null : _delete,
-              child: const Text('Delete'),
+              key: const Key('event-details-close'),
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: Text(_editable ? 'Cancel' : 'Close'),
             ),
-          TextButton(
-            key: const Key('event-details-close'),
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: Text(_editable ? 'Cancel' : 'Close'),
-          ),
-          if (_editable)
-            FilledButton(
-              key: const Key('event-edit-save'),
-              onPressed: _canSave ? _save : null,
-              child: Text(_busy ? 'Saving...' : 'Save'),
-            ),
-        ],
+            if (_editable)
+              FilledButton(
+                key: const Key('event-edit-save'),
+                onPressed: _canSave ? _save : null,
+                child: Text(_busy ? 'Saving...' : 'Save'),
+              ),
+          ],
+        ),
       ),
     );
   }

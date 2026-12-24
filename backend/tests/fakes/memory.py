@@ -159,6 +159,8 @@ class FakeTaskBackend(_FakeBase):
     async def get_task(self, remote_id: str) -> RemoteTask:
         """Fetch a task."""
         self._guard()
+        if remote_id not in self.tasks:
+            raise RemoteGone(f"no task {remote_id}")
         return self.tasks[remote_id]
 
     async def create_task(self, draft: TaskDraft) -> RemoteTask:
@@ -319,6 +321,8 @@ class FakeCalendarBackend(_FakeBase):
     async def get_entry(self, remote_id: str) -> RemoteEntry:
         """Fetch an event."""
         self._guard()
+        if remote_id not in self.entries:
+            raise RemoteGone(f"no entry {remote_id}")
         return self.entries[remote_id]
 
     def edit_remotely(self, remote_id: str, title: str) -> None:

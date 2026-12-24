@@ -62,6 +62,18 @@ GoRouter buildRouter(Ref ref) {
       if (adminPage && !admin) return '/';
       return null;
     },
+    errorBuilder: (context, _) => Scaffold(
+      body: EmptyState(
+        icon: Icons.explore_off_outlined,
+        messageKey: const Key('page-not-found'),
+        message: 'There is no page at this address.',
+        action: FilledButton(
+          key: const Key('page-not-found-home'),
+          onPressed: () => context.go('/'),
+          child: const Text('Home'),
+        ),
+      ),
+    ),
     routes: [
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(

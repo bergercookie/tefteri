@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tefteri/core/planning_models.dart';
 import 'package:tefteri/features/month/review_key_results_section.dart';
 
 import '../../support/fake_api.dart';
@@ -49,7 +50,8 @@ void main() {
     ));
     expect(find.textContaining('6 milestones shipped'), findsOneWidget);
     expect(find.textContaining('Not updated this month'), findsOneWidget);
-    expect(find.textContaining('2030-03-20T09:00:00Z'), findsOneWidget);
+    expect(find.textContaining(localStamp('2030-03-20T09:00:00Z')),
+        findsOneWidget);
     expect(find.byKey(const Key('shared-key-result-kr1')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('manual-value-kr1')), '22');
     await tester.pump();

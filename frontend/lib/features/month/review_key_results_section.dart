@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 
 /// Shows latest series values, optional manual entries, and theme gaps.
@@ -13,6 +14,7 @@ class ReviewKeyResultsSection extends StatelessWidget {
     required this.snapshot,
     required this.values,
     required this.onValueChanged,
+    this.texts,
     super.key,
   });
 
@@ -21,6 +23,9 @@ class ReviewKeyResultsSection extends StatelessWidget {
 
   /// Unsaved values typed into this month.
   final Map<String, num> values;
+
+  /// The text of each value field, kept when the page is left.
+  final Map<String, String>? texts;
 
   /// Keeps an unsaved value in the month-specific review draft.
   final void Function(String keyResultId, num? value) onValueChanged;
@@ -70,6 +75,7 @@ class ReviewKeyResultsSection extends StatelessWidget {
                   .map((item) => Map<String, dynamic>.from(item))
                   .toList(),
               values: values,
+              texts: texts,
               onValueChanged: onValueChanged,
             ),
       ],
@@ -83,8 +89,10 @@ class _ThemeGap extends StatelessWidget {
     required this.keyResults,
     required this.values,
     required this.onValueChanged,
+    required this.texts,
   });
 
+  final Map<String, String>? texts;
   final Map<String, dynamic> theme;
   final List<Map<String, dynamic>> keyResults;
   final Map<String, num> values;
@@ -126,6 +134,7 @@ class _ThemeGap extends StatelessWidget {
               result: result,
               typedValue: values['${result['key_result_id']}'],
               onValueChanged: onValueChanged,
+              texts: texts,
             ),
         ],
       ),
@@ -138,8 +147,10 @@ class _KeyResultGapRow extends StatefulWidget {
     required this.result,
     required this.typedValue,
     required this.onValueChanged,
+    required this.texts,
   });
 
+  final Map<String, String>? texts;
   final Map<String, dynamic> result;
   final num? typedValue;
   final void Function(String, num?) onValueChanged;
@@ -155,14 +166,26 @@ class _KeyResultGapRowState extends State<_KeyResultGapRow> {
   @override
   void initState() {
     super.initState();
-    _value = TextEditingController(text: widget.typedValue?.toString() ?? '');
+    final id = '${widget.result['key_result_id']}';
+    final text = widget.texts?[id] ?? widget.typedValue?.toString() ?? '';
+    _value = TextEditingController(text: text);
+    if (text.trim().isNotEmpty && _parse(text) == null) _error = _notANumber;
+  }
+
+  static const _notANumber = 'Enter a finite number, or leave it empty.';
+
+  /// `12`, `1.5` or `1,5`; null when it is not a finite number.
+  static num? _parse(String text) {
+    final number = num.tryParse(text.trim().replaceAll(',', '.'));
+    return number == null || !number.isFinite ? null : number;
   }
 
   @override
   void didUpdateWidget(covariant _KeyResultGapRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.typedValue != widget.typedValue &&
-        widget.typedValue != null) {
+        widget.typedValue != null &&
+        _parse(_value.text) != widget.typedValue) {
       _value.text = widget.typedValue.toString();
     }
   }
@@ -174,18 +197,12 @@ class _KeyResultGapRowState extends State<_KeyResultGapRow> {
   }
 
   void _edit(String text) {
-    if (text.trim().isEmpty) {
-      setState(() => _error = null);
-      widget.onValueChanged('${widget.result['key_result_id']}', null);
-      return;
-    }
-    final number = num.tryParse(text.trim());
-    if (number == null || !number.isFinite) {
-      setState(() => _error = 'Enter a finite number, or leave it empty.');
-      return;
-    }
-    setState(() => _error = null);
-    widget.onValueChanged('${widget.result['key_result_id']}', number);
+    final id = '${widget.result['key_result_id']}';
+    widget.texts?[id] = text;
+    final number = _parse(text);
+    setState(() =>
+        _error = text.trim().isNotEmpty && number == null ? _notANumber : null);
+    widget.onValueChanged(id, number);
   }
 
   @override
@@ -216,7 +233,7 @@ class _KeyResultGapRowState extends State<_KeyResultGapRow> {
             key: Key('key-result-gap-values-$id'),
           ),
           if (at != null)
-            Text('Latest value: $at',
+            Text('Latest value: ${localStamp(at)}',
                 key: Key('key-result-timestamp-$id'),
                 style: Theme.of(context).textTheme.bodySmall),
           if (notUpdated)

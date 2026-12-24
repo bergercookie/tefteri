@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/api_error.dart';
 import '../../core/app_selection.dart';
+import '../../core/event_calendars.dart';
 import '../../core/open_url.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
@@ -28,6 +29,22 @@ String formatSyncTime(DateTime? time) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
+
+String _kindName(String kind) => switch (kind) {
+      'tasks' => 'Tasks',
+      'calendar' => 'Calendar',
+      'notes' => 'Notes',
+      _ => kind,
+    };
+
+/// The result of the last sync, after its time.
+String _outcomeName(String outcome) => switch (outcome) {
+      'ok' => ' (OK)',
+      'none' => '',
+      'unreachable' => ' (not reachable)',
+      'auth_expired' || 'needs_attention' => ' (sign in again)',
+      _ => ' (failed)',
+    };
 
 /// Lists connections with last-sync info and any failures.
 class ConnectionsScreen extends ConsumerStatefulWidget {
@@ -50,6 +67,9 @@ _Check _check(String? problem, [List<String> notes = const []]) =>
 
 class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   bool _autoOpened = false;
+
+  /// A request that adds, saves or removes a connection is running.
+  bool _busy = false;
 
   @override
   void initState() {
@@ -118,10 +138,21 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
         failing.remove(r.connectionId);
       }
     }
+    // A connection that was just added is newer than the last status load.
+    var lastSync = sync.lastSyncAt;
+    for (final c in list) {
+      final at = c.lastSyncAt;
+      if (at != null && (lastSync == null || at.isAfter(lastSync))) {
+        lastSync = at;
+      }
+    }
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilledButton.icon(
               key: const Key('sync-all-button'),
@@ -131,19 +162,21 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
               icon: const Icon(Icons.sync),
               label: Text(sync.busy ? 'Syncing...' : 'Sync'),
             ),
-            const SizedBox(width: 12),
             OutlinedButton.icon(
               key: const Key('add-connection'),
-              onPressed: _add,
+              onPressed: _busy ? null : _add,
               icon: const Icon(Icons.add_link),
               label: const Text('Add connection'),
             ),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Text('Last sync: ${formatSyncTime(sync.lastSyncAt)}'),
-            ),
+            Text('Last sync: ${formatSyncTime(lastSync)}'),
           ],
         ),
+        if (_busy)
+          const Padding(
+            key: Key('connection-busy'),
+            padding: EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(),
+          ),
         if (sync.error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -212,16 +245,31 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
       builder: (_) => ConnectionDialog(initial: c),
     );
     if (body == null || !mounted) return;
+    String? syncProblem;
     await _send('Saved ${body['display_name']}.', (dio) async {
       await dio.patch<void>('/connections/${c.id}', data: body);
+      // Sync at once, so that the failure of the old settings does not stay.
+      try {
+        final r = await dio.post<Object?>('/connections/${c.id}/sync');
+        syncProblem = _firstSyncProblem(r.data);
+      } on DioException {
+        // The check below says what is wrong.
+      }
       return c.id;
-    }, name: '${body['display_name']}');
+    },
+        name: '${body['display_name']}',
+        syncProblem: () => syncProblem,
+        changed: c.id);
   }
 
   Future<void> _chooseCalendars(Connection c) async {
     final saved = await showCalendarChooser(context,
         connectionId: c.id, name: c.displayName);
-    if (saved && mounted) ref.invalidate(connectionsProvider);
+    if (saved && mounted) {
+      ref.read(syncControllerProvider.notifier).forget(c.id);
+      ref.invalidate(connectionsProvider);
+      ref.invalidate(eventCalendarsProvider);
+    }
   }
 
   Future<void> _remove(Connection c) async {
@@ -249,7 +297,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
     await _send('Removed ${c.displayName}.', (dio) async {
       await dio.delete<void>('/connections/${c.id}');
       return null;
-    });
+    }, changed: c.id);
   }
 
   /// Runs [request], then reloads the list and shows [done] or the error.
@@ -261,11 +309,16 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
   /// [syncProblem] tells, after [request], what went wrong in the first sync
   /// of a new connection (null when it worked or did not run).
   Future<void> _send(String done, Future<String?> Function(Dio dio) request,
-      {String? name, String? Function()? syncProblem}) async {
+      {String? name, String? Function()? syncProblem, String? changed}) async {
     final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
     try {
       final dio = ref.read(dioProvider);
       final id = await request(dio);
+      if (changed != null && mounted) {
+        // Its last result is about the connection as it was.
+        ref.read(syncControllerProvider.notifier).forget(changed);
+      }
       final check = id == null ? null : await _problemWith(dio, id);
       final problem = check?.problem;
       final syncFailed = syncProblem?.call();
@@ -273,8 +326,11 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
         messenger.showSnackBar(SnackBar(
           key: const Key('connection-sync-failed'),
           duration: const Duration(seconds: 12),
-          content: Text('${name ?? 'The connection'} is connected, but its '
-              'first sync failed. $syncFailed'),
+          content: Text(changed == null
+              ? '${name ?? 'The connection'} is connected, but its first sync '
+                  'failed. $syncFailed'
+              : '${name ?? 'The connection'} is saved, but its sync failed. '
+                  '$syncFailed'),
         ));
       } else if (problem == null) {
         final notes = check?.notes ?? const <String>[];
@@ -296,6 +352,7 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
           ? missingCapabilitiesOf(e.response?.data)
           : const <String>[];
       if (missing.isNotEmpty && mounted) {
+        setState(() => _busy = false);
         await showMissingCapabilities(context,
             appName: name ?? 'The task app', missing: missing);
       } else {
@@ -305,8 +362,12 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
         ));
       }
     }
+    if (!mounted) return;
+    setState(() => _busy = false);
     ref.invalidate(connectionsProvider);
     ref.invalidate(unsortedCountProvider);
+    ref.invalidate(eventCalendarsProvider);
+    ref.read(conflictSignalProvider.notifier).state++;
   }
 
   /// Reads the result of the first sync from the answer to `POST /connections`:
@@ -442,9 +503,10 @@ class _ConnectionTile extends ConsumerWidget {
       key: Key('connection-${connection.id}'),
       title: Text(connection.displayName),
       subtitle: Text(
-        '${connection.kind} - ${connection.provider}'
-        '${url == null ? '' : ' - $url'}\n'
-        'Last sync: ${formatSyncTime(at)} ($outcome)'
+        '${_kindName(connection.kind)} · '
+        '${ConnectionProvider.byId(connection.provider)?.label ?? connection.provider}'
+        '${url == null ? '' : ' · $url'}\n'
+        'Last sync: ${formatSyncTime(at)}${_outcomeName(outcome)}'
         '${count == null ? '' : '\n${count.on} of ${count.total} calendars'}',
       ),
       isThreeLine: true,

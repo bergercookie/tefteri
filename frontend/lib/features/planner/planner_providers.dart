@@ -9,6 +9,7 @@ import '../../core/api_error.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../calendar/calendar_providers.dart';
+import '../daily/daily_providers.dart';
 import 'planner_visibility.dart';
 
 /// The filters at the top of the task column.
@@ -246,8 +247,9 @@ class PlannerActions {
   Future<void> unschedule(String taskId) =>
       _run(taskId, (api) => api.unscheduleTask(taskId));
 
-  /// Reloads the task list, the counts and the calendar from the server.
+  /// Reloads the task list, the counts, the calendar and the day view from the server.
   void refresh() {
+    _ref.invalidate(dayViewProvider);
     _ref.invalidate(calendarItemsProvider);
     _ref.invalidate(plannerTasksProvider);
     _ref.invalidate(taskCountsProvider);

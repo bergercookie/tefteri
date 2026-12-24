@@ -67,7 +67,8 @@ class _AnnualScreenState extends ConsumerState<AnnualScreen> {
 
   /// Runs [action]; a failure shows the server message at the top.
   Future<void> _run(Future<void> Function() action) async {
-    setState(() => _error = null);
+    // Undo can be pressed after the page was left.
+    if (mounted) setState(() => _error = null);
     try {
       await action();
     } catch (e) {

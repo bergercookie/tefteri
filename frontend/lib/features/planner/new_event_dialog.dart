@@ -21,6 +21,7 @@ import '../../theme/theme.dart';
 import '../settings/planner_settings_card.dart';
 import 'invitee_picker.dart';
 import 'new_task_dialog.dart';
+import 'discard_guard.dart';
 import 'planner_providers.dart';
 
 export '../../core/event_calendars.dart';
@@ -132,6 +133,23 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
   late bool _allDay = widget.allDay;
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _invitees.addListener(() => setState(() {}));
+  }
+
+  /// The user typed or chose something that a close would lose.
+  bool get _dirty =>
+      _title.text.trim().isNotEmpty ||
+      _location.text.trim().isNotEmpty ||
+      _invitees.count > 0 ||
+      _invitees.field.text.trim().isNotEmpty ||
+      _allDay != widget.allDay ||
+      _day.text != formatDay(widget.start) ||
+      _time.text != formatTime(TimeOfDay.fromDateTime(widget.start)) ||
+      _length.text != '1h';
 
   @override
   void dispose() {
@@ -343,136 +361,145 @@ class _NewEventDialogState extends ConsumerState<NewEventDialog> {
     final start = _startValue;
     final length = _lengthValue;
     final end = start != null && length != null ? start.add(length) : null;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-          if (_canCreate) _create();
+    return DiscardGuard(
+      dirty: _dirty,
+      busy: _busy,
+      message: 'The event is not added.',
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+            if (_canCreate) _create();
+          },
         },
-      },
-      child: SelectionContainer.disabled(
-          child: AlertDialog(
-        key: const Key('new-event-dialog'),
-        title: const Text('New event'),
-        content: SizedBox(
-          width: width,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.sm),
-                    child: Text(_error!,
-                        key: const Key('new-event-error'),
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)),
-                  ),
-                TextField(
-                  key: const Key('new-event-title'),
-                  controller: _title,
-                  autofocus: true,
-                  enabled: !_busy,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Title'),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: Space.md),
-                _calendarPicker(calendars, settings, list),
-                const SizedBox(height: Space.md),
-                _typedField(
-                  name: 'date',
-                  controller: _day,
-                  label: 'Day',
-                  hint: 'YYYYMMDD',
-                  standard: () {
-                    final d = _dayValue;
-                    return d == null ? null : formatDay(d);
-                  },
-                  valid: _dayValue != null,
-                  problem: 'Type the day as YYYYMMDD',
-                  icon: Icons.calendar_today_outlined,
-                  pickTooltip: 'Pick a day',
-                  onPick: _pickDate,
-                  // YYYYMMDDTHHmm here sets the time too.
-                  onChanged: _typed,
-                ),
-                SwitchListTile(
-                  key: const Key('new-event-all-day'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('All day'),
-                  value: _allDay,
-                  onChanged: _busy ? null : (v) => setState(() => _allDay = v),
-                ),
-                if (!_allDay) ...[
-                  _typedField(
-                    name: 'start',
-                    controller: _time,
-                    label: 'Starts at',
-                    hint: 'HHmm',
-                    standard: () {
-                      final t = _timeValue;
-                      return t == null ? null : formatTime(t);
-                    },
-                    valid: _timeValue != null,
-                    problem: 'Type the time as HHmm',
-                    icon: Icons.schedule_outlined,
-                    pickTooltip: 'Pick a time',
-                    onPick: _pickTime,
-                    // YYYYMMDDTHHmm here sets the day too.
-                    onChanged: _typed,
+        child: SelectionContainer.disabled(
+            child: AlertDialog(
+          key: const Key('new-event-dialog'),
+          title: const Text('New event'),
+          content: SizedBox(
+            width: width,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.sm),
+                      child: Text(_error!,
+                          key: const Key('new-event-error'),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                    ),
+                  TextField(
+                    key: const Key('new-event-title'),
+                    controller: _title,
+                    autofocus: true,
+                    enabled: !_busy,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Title'),
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: Space.md),
+                  _calendarPicker(calendars, settings, list),
+                  const SizedBox(height: Space.md),
                   _typedField(
-                    name: 'length',
-                    controller: _length,
-                    label: 'Length',
-                    hint: '1h30',
+                    name: 'date',
+                    controller: _day,
+                    label: 'Day',
+                    hint: 'YYYYMMDD',
                     standard: () {
-                      final d = _lengthValue;
-                      return d == null ? null : formatEventLength(d);
+                      final d = _dayValue;
+                      return d == null ? null : formatDay(d);
                     },
-                    valid: _lengthValue != null,
-                    problem: 'Type minutes or hours, such as 45m or 1h30',
-                    icon: Icons.timer_outlined,
-                    pickTooltip: 'Choose a length',
-                    onPick: _chooseLength,
+                    valid: _dayValue != null,
+                    problem: 'Type the day as YYYYMMDD',
+                    icon: Icons.calendar_today_outlined,
+                    pickTooltip: 'Pick a day',
+                    onPick: _pickDate,
+                    // YYYYMMDDTHHmm here sets the time too.
+                    onChanged: _typed,
                   ),
-                  if (end != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.xs),
-                      child: Text('Ends ${formatDay(end)} ${hhmm(end)}',
-                          key: const Key('new-event-ends'),
-                          style: Theme.of(context).textTheme.bodySmall),
+                  SwitchListTile(
+                    key: const Key('new-event-all-day'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('All day'),
+                    value: _allDay,
+                    onChanged:
+                        _busy ? null : (v) => setState(() => _allDay = v),
+                  ),
+                  if (!_allDay) ...[
+                    _typedField(
+                      name: 'start',
+                      controller: _time,
+                      label: 'Starts at',
+                      hint: 'HHmm',
+                      standard: () {
+                        final t = _timeValue;
+                        return t == null ? null : formatTime(t);
+                      },
+                      valid: _timeValue != null,
+                      problem: 'Type the time as HHmm',
+                      icon: Icons.schedule_outlined,
+                      pickTooltip: 'Pick a time',
+                      onPick: _pickTime,
+                      // YYYYMMDDTHHmm here sets the day too.
+                      onChanged: _typed,
                     ),
+                    const SizedBox(height: Space.md),
+                    _typedField(
+                      name: 'length',
+                      controller: _length,
+                      label: 'Length',
+                      hint: '1h30',
+                      standard: () {
+                        final d = _lengthValue;
+                        return d == null ? null : formatEventLength(d);
+                      },
+                      valid: _lengthValue != null,
+                      problem: 'Type minutes or hours, such as 45m or 1h30',
+                      icon: Icons.timer_outlined,
+                      pickTooltip: 'Choose a length',
+                      onPick: _chooseLength,
+                    ),
+                    if (end != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.xs),
+                        child: Text('Ends ${formatDay(end)} ${hhmm(end)}',
+                            key: const Key('new-event-ends'),
+                            style: Theme.of(context).textTheme.bodySmall),
+                      ),
+                  ],
+                  const SizedBox(height: Space.md),
+                  TextField(
+                    key: const Key('new-event-location'),
+                    controller: _location,
+                    enabled: !_busy,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Place'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  InviteePicker(
+                      selection: _invitees,
+                      busy: _busy,
+                      keyPrefix: 'new-event'),
                 ],
-                const SizedBox(height: Space.md),
-                TextField(
-                  key: const Key('new-event-location'),
-                  controller: _location,
-                  enabled: !_busy,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Place'),
-                ),
-                InviteePicker(
-                    selection: _invitees, busy: _busy, keyPrefix: 'new-event'),
-              ],
+              ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            key: const Key('new-event-cancel'),
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('new-event-create'),
-            onPressed: _canCreate ? _create : null,
-            child: Text(_busy ? 'Adding...' : 'Add event'),
-          ),
-        ],
-      )),
+          actions: [
+            TextButton(
+              key: const Key('new-event-cancel'),
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('new-event-create'),
+              onPressed: _canCreate ? _create : null,
+              child: Text(_busy ? 'Adding...' : 'Add event'),
+            ),
+          ],
+        )),
+      ),
     );
   }
 

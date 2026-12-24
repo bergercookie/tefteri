@@ -32,7 +32,10 @@ class TaskProject {
 
 /// Every project of every task connection, ordered by path. A subproject has
 /// the path of its parents in front of its name.
-final taskProjectsProvider = FutureProvider<List<TaskProject>>((ref) async {
+// Not kept after the pop-up closes, so that a newly connected app or a new project shows, and a
+// failed load is tried again the next time.
+final taskProjectsProvider =
+    FutureProvider.autoDispose<List<TaskProject>>((ref) async {
   final dio = ref.watch(dioProvider);
   final connections = await _list(dio, '/connections');
   final out = <TaskProject>[];
@@ -73,8 +76,9 @@ Future<List<Map<String, dynamic>>> _list(Dio dio, String path) async {
 }
 
 /// The labels that exist in the task app of a connection.
-final taskLabelsProvider = FutureProvider.family<List<String>, String>(
-    (ref, connectionId) => ref.watch(planningApiProvider).labels(connectionId));
+final taskLabelsProvider = FutureProvider.autoDispose
+    .family<List<String>, String>((ref, connectionId) =>
+        ref.watch(planningApiProvider).labels(connectionId));
 
 /// The project that the last new task went into: the next one starts there.
 final lastProjectProvider = StateProvider<String?>((_) => null);

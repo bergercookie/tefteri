@@ -15,6 +15,8 @@ import '../../core/planning_models.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../checklists/checklist_panel.dart';
+import '../settings/sync_controller.dart';
+import '../week/week_screen.dart' show weekViewProvider;
 import 'finish_step.dart';
 import 'look_back_step.dart';
 import 'projects_step.dart';
@@ -67,6 +69,14 @@ bool stepDone(WeeklyStep step, WeeklyState s) {
 /// The first step that is not finished (the last one when all are).
 WeeklyStep firstOpenStep(WeeklyState s) => WeeklyStep.values
     .firstWhere((st) => !stepDone(st, s), orElse: () => WeeklyStep.finish);
+
+/// The whole weeks from [from] to [to], both Mondays. It counts calendar days,
+/// so a week with a clock change still counts as one.
+int weeksBetween(DateTime from, DateTime to) =>
+    DateTime.utc(to.year, to.month, to.day)
+        .difference(DateTime.utc(from.year, from.month, from.day))
+        .inDays ~/
+    7;
 
 /// Weekly planning page at `/week/plan`.
 class WeeklyPlanningScreen extends ConsumerStatefulWidget {
@@ -174,6 +184,12 @@ class _WeeklyPlanningScreenState extends ConsumerState<WeeklyPlanningScreen> {
     // counts are current (the timer then keeps them so).
     ref.listen(weeklyStateProvider(_key), (prev, next) {
       if (prev?.valueOrNull == null && next.valueOrNull != null) _poll();
+    });
+    // A sync can change the tasks and events: read them again.
+    ref.listen(syncControllerProvider, (prev, next) {
+      if (prev == null || !prev.busy || next.busy) return;
+      ref.invalidate(weekViewProvider(_key));
+      ref.read(weeklyStateProvider(_key).notifier).poll();
     });
     return AppShell(
       title: 'Weekly planning',
@@ -289,8 +305,7 @@ class _WeeklyPlanningScreenState extends ConsumerState<WeeklyPlanningScreen> {
 
   Widget _weekSwitcher() {
     final text = Theme.of(context).textTheme;
-    final thisMonday = weekStartOf(DateTime.now());
-    final diff = _week.difference(thisMonday).inDays ~/ 7;
+    final diff = weeksBetween(weekStartOf(DateTime.now()), _week);
     final relative = switch (diff) {
       0 => 'this week',
       1 => 'next week',

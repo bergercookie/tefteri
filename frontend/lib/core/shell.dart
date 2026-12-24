@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/add/add_menu.dart';
+import '../features/conflicts/conflicts_screen.dart';
 import '../features/settings/sync_controller.dart';
 import '../theme/theme.dart';
 import 'auth_controller.dart';
@@ -268,6 +269,7 @@ class _NavPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(authControllerProvider).isAdmin;
     final current = _currentPath(context);
+    final conflicts = ref.watch(conflictsProvider).valueOrNull?.length ?? 0;
 
     Widget item(String key, String label, IconData icon, String path,
             {String? shortcut}) =>
@@ -276,6 +278,7 @@ class _NavPanel extends ConsumerWidget {
           label: label,
           icon: icon,
           shortcut: shortcut,
+          badge: path == '/conflicts' ? conflicts : 0,
           selected: _isCurrent(current, path),
           extended: extended,
           onTap: () {
@@ -372,8 +375,12 @@ class _NavItem extends StatelessWidget {
     required this.extended,
     required this.onTap,
     this.shortcut,
+    this.badge = 0,
     super.key,
   });
+
+  /// How many things wait behind this entry; 0 shows nothing.
+  final int badge;
 
   final String label;
   final IconData icon;
@@ -391,10 +398,17 @@ class _NavItem extends StatelessWidget {
       color: fg,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
     );
+    final mark = badge == 0
+        ? Icon(icon, size: 20, color: fg)
+        : Badge(
+            key: const Key('nav-badge'),
+            label: Text('$badge'),
+            child: Icon(icon, size: 20, color: fg),
+          );
     final content = extended
         ? Row(
             children: [
-              Icon(icon, size: 20, color: fg),
+              mark,
               const SizedBox(width: Space.md),
               Expanded(
                   child: Text(label,
@@ -415,7 +429,7 @@ class _NavItem extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 20, color: fg),
+                mark,
                 const SizedBox(height: 2),
                 Text(label,
                     style: style,

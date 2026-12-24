@@ -49,7 +49,11 @@ class AuthService:
         self._clock = clock
 
     async def bootstrap_admin(self, db: AsyncSession, username: str, password_hash: str) -> User:
-        """Create the admin user, or sync its hash from configuration, at startup."""
+        """Create the admin user at startup, or apply a new hash from the configuration.
+
+        The configured hash replaces the password only when the configured hash itself is new.
+        A password that the administrator set in tefteri stays after a restart.
+        """
         user = (
             await db.execute(select(User).where(User.username == username))
         ).scalar_one_or_none()
@@ -57,9 +61,11 @@ class AuthService:
             user = User(username=username, password_hash=password_hash, is_admin=True)
             db.add(user)
         else:
-            user.password_hash = password_hash
+            if user.config_password_hash != password_hash:
+                user.password_hash = password_hash
             user.is_admin = True
             user.disabled = False
+        user.config_password_hash = password_hash
         await db.flush()
         return user
 

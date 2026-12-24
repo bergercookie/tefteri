@@ -11,6 +11,7 @@ import 'package:tefteri/features/statistics/statistics_models.dart';
 import 'package:tefteri/features/week/week_screen.dart';
 
 import 'fixtures.dart';
+import '../features/month/month_fake.dart';
 import 'screenshot_helper.dart';
 
 /// Screenshots of the work categories and the statistics, from fake data.
@@ -266,6 +267,7 @@ FakeApi _api(
       'GET /views/year/2026': periodJson('year', '2026-01-01', '2027-01-01'),
       'GET /goals': <Object?>[],
       'GET /connections': connections,
+      ...MonthFakeApi(month: '2026-11').allRoutes(),
     });
 
 void main() {
@@ -280,7 +282,7 @@ void main() {
 
   testWidgets('month with counts and the bar', (tester) async {
     await pumpScreen(tester, _api(), MonthScreen(initialDate: day),
-        size: const Size(1100, 900));
+        size: const Size(1100, 1300));
     await saveScreenshot('statistics-month');
   });
 
@@ -297,7 +299,7 @@ void main() {
 
   testWidgets('a month with no completed task', (tester) async {
     await pumpScreen(tester, _api(empty: true), MonthScreen(initialDate: day),
-        size: const Size(1100, 700));
+        size: const Size(1100, 1300));
     await saveScreenshot('statistics-empty');
   });
 

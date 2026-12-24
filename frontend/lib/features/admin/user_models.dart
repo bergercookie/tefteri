@@ -51,3 +51,14 @@ final usersProvider = FutureProvider.autoDispose<List<AdminUser>>((ref) async {
       AdminUser.fromJson(u as Map<String, dynamic>),
   ];
 });
+
+/// The id of the signed-in user, or null when the server does not say. An
+/// administrator cannot disable or delete their own account.
+final ownUserIdProvider = FutureProvider.autoDispose<String?>((ref) async {
+  try {
+    final r = await ref.read(dioProvider).get<Map<String, dynamic>>('/auth/me');
+    return r.data?['id'] as String?;
+  } on Object {
+    return null;
+  }
+});

@@ -10,6 +10,7 @@ import 'app.dart';
 import 'core/api_client.dart';
 import 'core/auth_controller.dart';
 import 'core/server_address.dart';
+import 'core/session_scope.dart';
 
 /// Starts the app inside a Riverpod scope, with the saved server address,
 /// resuming an earlier session.
@@ -28,8 +29,5 @@ Future<void> main() async {
     tokenStoreProvider.overrideWith((_) => TokenStore(token, !kIsWeb)),
   ]);
   container.read(authControllerProvider.notifier).restore();
-  runApp(UncontrolledProviderScope(
-    container: container,
-    child: const TefteriApp(),
-  ));
+  runApp(SessionScope(container: container, child: const TefteriApp()));
 }

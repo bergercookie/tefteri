@@ -5,15 +5,46 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api_client.dart';
 import '../../core/api_error.dart';
 import '../../core/planning_api.dart';
 import '../../core/planning_models.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
+import '../planner/planner_providers.dart';
+import '../settings/sync_controller.dart';
 
-/// Loads open conflicts (`GET /conflicts`).
-final conflictsProvider = FutureProvider<List<SyncConflict>>(
-    (ref) => ref.watch(planningApiProvider).conflicts());
+/// Loads open conflicts (`GET /conflicts`). Read again after a sync and after
+/// the server refused a change.
+final conflictsProvider = FutureProvider.autoDispose<List<SyncConflict>>((ref) {
+  ref.watch(conflictSignalProvider);
+  ref.watch(syncControllerProvider.select((s) => s.lastSyncAt));
+  return ref.watch(planningApiProvider).conflicts();
+});
+
+const _fieldNames = {
+  'title': 'Title',
+  'description': 'Description',
+  'status': 'Status',
+  'due_at': 'Due',
+  'start': 'Start',
+  'end': 'End',
+  'location': 'Location',
+};
+
+const _timeFields = {'due_at', 'start', 'end'};
+
+/// A value of a conflict as a person reads it: times in the local time.
+String conflictValue(String field, Object? value) {
+  if (value == null || value == '') return '-';
+  if (field == 'status') return value == 'done' ? 'Done' : 'Open';
+  final at = _timeFields.contains(field) ? DateTime.tryParse('$value') : null;
+  if (at == null) return '$value';
+  final t = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final day = '${t.year}-${two(t.month)}-${two(t.day)}';
+  return '$day ${two(t.hour)}:${two(t.minute)}';
+}
 
 /// Lists conflicts with the local and remote version side by side.
 class ConflictsScreen extends ConsumerStatefulWidget {
@@ -27,18 +58,39 @@ class ConflictsScreen extends ConsumerStatefulWidget {
 class _ConflictsScreenState extends ConsumerState<ConflictsScreen> {
   String? _error;
 
+  /// The conflicts that are being resolved: their buttons wait.
+  final _busy = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    // The menu may hold an older list: read it again.
+    Future.microtask(() {
+      if (mounted && ref.read(conflictsProvider).hasValue) {
+        ref.invalidate(conflictsProvider);
+      }
+    });
+  }
+
   Future<void> _resolve(SyncConflict c, {required bool keepLocal}) async {
+    if (!_busy.add(c.id)) return;
+    setState(() {});
+    String? problem;
     try {
       await ref
           .read(planningApiProvider)
           .resolveConflict(c.id, keepLocal: keepLocal);
     } on DioException catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e));
-      return;
+      problem = apiErrorMessage(e);
     }
     if (!mounted) return;
-    setState(() => _error = null);
+    setState(() {
+      _busy.remove(c.id);
+      _error = problem;
+    });
+    // Also after a failure: the server closes a conflict whose item is gone.
     ref.invalidate(conflictsProvider);
+    ref.invalidate(plannerTasksProvider);
   }
 
   @override
@@ -69,7 +121,8 @@ class _ConflictsScreenState extends ConsumerState<ConflictsScreen> {
                 ),
               ),
               data: (list) => list.isEmpty
-                  ? const Center(child: Text('No conflicts.'))
+                  ? const EmptyState(
+                      icon: Icons.call_split_outlined, message: 'No conflicts.')
                   : ListView(
                       padding: const EdgeInsets.all(8),
                       children: [for (final c in list) _card(c)],
@@ -90,7 +143,7 @@ class _ConflictsScreenState extends ConsumerState<ConflictsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${c.entityType}: ${c.title}',
+            Text('${c.entityType == 'entry' ? 'Event' : 'Task'}: ${c.title}',
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Row(
@@ -111,12 +164,16 @@ class _ConflictsScreenState extends ConsumerState<ConflictsScreen> {
               children: [
                 FilledButton(
                   key: Key('keep-local-${c.id}'),
-                  onPressed: () => _resolve(c, keepLocal: true),
+                  onPressed: _busy.contains(c.id)
+                      ? null
+                      : () => _resolve(c, keepLocal: true),
                   child: const Text('Keep your version'),
                 ),
                 OutlinedButton(
                   key: Key('keep-remote-${c.id}'),
-                  onPressed: () => _resolve(c, keepLocal: false),
+                  onPressed: _busy.contains(c.id)
+                      ? null
+                      : () => _resolve(c, keepLocal: false),
                   child: const Text('Keep other app version'),
                 ),
               ],
@@ -139,7 +196,7 @@ class _ConflictsScreenState extends ConsumerState<ConflictsScreen> {
           Container(
             color:
                 '${mine[k]}' == '${other[k]}' ? null : scheme.tertiaryContainer,
-            child: Text('$k: ${mine[k] ?? '-'}'),
+            child: Text('${_fieldNames[k] ?? k}: ${conflictValue(k, mine[k])}'),
           ),
       ],
     );

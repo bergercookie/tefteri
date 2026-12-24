@@ -167,7 +167,8 @@ void main() {
           'GET /connections': [connectionJson('c1', 'tasks', 'Home tasks')],
         }));
     final timed = tester.widget<Text>(find.byKey(const Key('task-due-t1')));
-    expect(timed.data, 'Due 14:30 \u00b7 Home');
+    // The hours of the block: the due time is its end.
+    expect(timed.data, '14:30 - 15:30 \u00b7 Home');
     final allDay = tester.widget<Text>(find.byKey(const Key('task-due-t2')));
     expect(allDay.data, 'All day');
   });
@@ -176,6 +177,10 @@ void main() {
     final api = _api({'DELETE /tasks/t1': const NoContent()});
     await _pump(tester, api);
     await tester.tap(find.byKey(const Key('delete-t1')));
+    await tester.pumpAndSettle();
+    // The app asks first: the task is deleted in the task app too.
+    expect(api.where('DELETE /tasks/t1'), isEmpty);
+    await tester.tap(find.byKey(const Key('task-delete-confirm-yes')));
     await tester.pumpAndSettle();
     expect(api.where('DELETE /tasks/t1'), hasLength(1));
   });
@@ -200,9 +205,12 @@ void main() {
     expect(order, ['a', 'd', 'e', 'b', 'c']);
   });
 
-  testWidgets('quick add sends the title to the task connection',
+  testWidgets('quick add puts the task on the day that is shown',
       (tester) async {
-    final api = _api({'POST /tasks': taskJson('t9', 'Call Sam')});
+    final api = _api({
+      'POST /tasks': taskJson('t9', 'Call Sam'),
+      'PUT /tasks/t9/schedule': {'task': taskJson('t9', 'Call Sam')},
+    });
     await _pump(tester, api);
     await tester.enterText(
         find.byKey(const Key('quick-add-field')), 'Call Sam');
@@ -211,6 +219,45 @@ void main() {
     final post = api.where('POST /tasks').single;
     expect(post.data, {'connection_id': 'c1', 'title': 'Call Sam'});
     expect(find.text('Call Sam'), findsNothing); // field cleared
+    expect(api.where('PUT /tasks/t9/schedule').single.data,
+        {'date': '2026-11-01'});
+    expect(api.where(_path), hasLength(2));
+  });
+
+  testWidgets('a day that cannot be set is reported, and the field is empty',
+      (tester) async {
+    final api = _api({
+      'POST /tasks': taskJson('t9', 'Call Sam'),
+      'PUT /tasks/t9/schedule':
+          const ApiFailure(502, 'Home tasks is slow.', 'backend_unavailable'),
+    });
+    await _pump(tester, api);
+    await tester.enterText(
+        find.byKey(const Key('quick-add-field')), 'Call Sam');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('its day could not be set'), findsOneWidget);
+    expect(find.text('Call Sam'), findsNothing);
+    expect(api.where('POST /tasks'), hasLength(1));
+  });
+
+  testWidgets('a tap on an event opens it', (tester) async {
+    final api = _api({
+      'GET /calendar': [
+        {
+          'type': 'entry',
+          'id': 'e1',
+          'title': 'Team sync',
+          'start': '2026-11-01T09:00:00Z',
+          'end': '2026-11-01T09:30:00Z',
+          'all_day': false,
+        },
+      ],
+    });
+    await _pump(tester, api);
+    await tester.tap(find.byKey(const Key('entry-e1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('event-details')), findsOneWidget);
   });
 
   testWidgets('a note that holds HTML (Trilium) shows formatted, not as tags',
@@ -342,6 +389,8 @@ void main() {
     await _pump(tester, api);
     await tester.tap(find.byKey(const Key('delete-t1')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('task-delete-confirm-yes')));
+    await tester.pumpAndSettle();
     expect(find.text('Delete is not available for this app.'), findsOneWidget);
   });
 
@@ -355,5 +404,14 @@ void main() {
     await tester.tap(find.byKey(const Key('quick-add-button')));
     await tester.pumpAndSettle();
     expect(find.text('Home tasks: your login expired.'), findsOneWidget);
+  });
+
+  testWidgets('the day is read again after a sync', (tester) async {
+    final api = _api({'POST /sync': <Object?>[], 'GET /sync/status': {}});
+    await _pump(tester, api);
+    expect(api.where(_path), hasLength(1));
+    await tester.tap(find.byKey(const Key('sync-button')));
+    await tester.pumpAndSettle();
+    expect(api.where(_path), hasLength(2));
   });
 }

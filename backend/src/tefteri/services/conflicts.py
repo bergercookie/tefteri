@@ -18,7 +18,8 @@ from tefteri.domain.entities import EntryPatch, RemoteEntry, RemoteTask, TaskPat
 from tefteri.domain.enums import Resolution, SyncState
 from tefteri.domain.ports import CalendarBackend, TaskBackend
 from tefteri.services.connections import ConnectionService
-from tefteri.services.errors import Invalid, NotFound, guard
+from tefteri.services.errors import BackendProblem, Invalid, NotFound, guard
+from tefteri.services.errors import Conflict as Refused
 from tefteri.services.mirror import entry_values, task_values, to_utc
 
 
@@ -106,7 +107,15 @@ class ConflictService:
     async def resolve(
         self, db: AsyncSession, user_id: uuid.UUID, conflict_id: uuid.UUID, resolution: Resolution
     ) -> None:
-        """Keep the local or the remote version and mark the conflict resolved."""
+        """Keep the local or the remote version and mark the conflict resolved.
+
+        When the item is gone (deleted in the app, or its connection was removed) there is
+        nothing left to choose: the conflict is closed and the error says so.
+
+        Raises:
+            Refused: the item is not in tefteri any more (code ``item_gone``).
+            BackendProblem: the app no longer has the item (code ``remote_gone``).
+        """
         conflict = (
             await db.execute(
                 select(Conflict).where(Conflict.id == conflict_id, Conflict.user_id == user_id)
@@ -114,15 +123,42 @@ class ConflictService:
         ).scalar_one_or_none()
         if conflict is None or conflict.resolved_at is not None:
             raise NotFound
-        if conflict.entity_type == "task":
-            await self._resolve_task(db, user_id, conflict, resolution)
-        elif conflict.entity_type == "entry":
-            await self._resolve_entry(db, user_id, conflict, resolution)
-        else:
+        if conflict.entity_type not in ("task", "entry"):
             raise Invalid("unsupported conflict type")
+        resolve_item = self._resolve_task if conflict.entity_type == "task" else self._resolve_entry
+        try:
+            await resolve_item(db, user_id, conflict, resolution)
+        except NotFound:
+            await self._close(db, conflict, resolution)
+            raise Refused(
+                "item_gone", "That item is not in Tefteri any more. The conflict is closed."
+            ) from None
+        except BackendProblem as problem:
+            if problem.code != "remote_gone":
+                raise
+            await self._forget(db, conflict)
+            await self._close(db, conflict, resolution)
+            problem.message += " The conflict is closed."
+            raise
         conflict.resolution = resolution.value
         conflict.resolved_at = datetime.now(UTC)
         await db.flush()
+
+    async def _close(self, db: AsyncSession, conflict: Conflict, resolution: Resolution) -> None:
+        """Mark resolved and commit, so that the record survives the failed request."""
+        conflict.resolution = resolution.value
+        conflict.resolved_at = datetime.now(UTC)
+        await db.commit()
+
+    async def _forget(self, db: AsyncSession, conflict: Conflict) -> None:
+        """Mark the item of the conflict as deleted in its app."""
+        item: Task | CalendarEntry | None
+        if conflict.entity_type == "task":
+            item = await db.get(Task, conflict.entity_id)
+        else:
+            item = await db.get(CalendarEntry, conflict.entity_id)
+        if item is not None:
+            item.sync_state = SyncState.DELETED_REMOTELY.value
 
     async def _resolve_task(
         self, db: AsyncSession, user_id: uuid.UUID, conflict: Conflict, resolution: Resolution

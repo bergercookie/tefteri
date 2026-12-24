@@ -98,6 +98,16 @@ void main() {
     expect(find.byType(DailyScreen), findsOneWidget);
   });
 
+  testWidgets('an unknown address offers the way home', (tester) async {
+    final router = await _pump(tester);
+    router.go('/nowhere');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('page-not-found')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('page-not-found-home')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlannerScreen), findsOneWidget);
+  });
+
   testWidgets('the old /calendar address opens the planner', (tester) async {
     final router = await _pump(tester);
     router.go('/daily');

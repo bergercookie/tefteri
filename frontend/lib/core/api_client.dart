@@ -32,10 +32,10 @@ class TokenStore extends StateNotifier<String?> {
     return (token == null || token.isEmpty) ? null : token;
   }
 
-  /// Stores [token] (null forgets it).
-  void set(String? token) {
+  /// Stores [token] (null forgets it). Completes when it is saved.
+  Future<void> set(String? token) {
     state = token;
-    if (persist) unawaited(_save(token));
+    return persist ? _save(token) : Future.value();
   }
 
   Future<void> _save(String? token) async {
@@ -54,6 +54,13 @@ class TokenStore extends StateNotifier<String?> {
 final tokenStoreProvider =
     StateNotifierProvider<TokenStore, String?>((_) => TokenStore());
 
+/// Goes up each time the server says that the session is no longer valid.
+final sessionExpiredProvider = StateProvider<int>((_) => 0);
+
+/// Goes up each time the server refuses a change because of a conflict, so
+/// that the list of conflicts is read again.
+final conflictSignalProvider = StateProvider<int>((_) => 0);
+
 /// Provides a Dio instance that adds the bearer token to every request.
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(
@@ -66,6 +73,21 @@ final dioProvider = Provider<Dio>((ref) {
     final token = ref.read(tokenStoreProvider);
     if (token != null) options.headers['Authorization'] = 'Bearer $token';
     handler.next(options);
+  }, onError: (error, handler) {
+    final data = error.response?.data;
+    final code = data is Map ? data['code'] : null;
+    // `not_authenticated` only: a wrong password is also a 401. A late answer
+    // to a request that had an older token says nothing about this session.
+    final token = ref.read(tokenStoreProvider);
+    final sent = error.requestOptions.headers['Authorization'];
+    if (error.response?.statusCode == 401 &&
+        code == 'not_authenticated' &&
+        (token == null || sent == 'Bearer $token')) {
+      ref.read(sessionExpiredProvider.notifier).state++;
+    } else if (code == 'remote_conflict') {
+      ref.read(conflictSignalProvider.notifier).state++;
+    }
+    handler.next(error);
   }));
   return dio;
 });

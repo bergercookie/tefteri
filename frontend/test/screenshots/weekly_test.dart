@@ -83,14 +83,23 @@ Future<void> _open(WidgetTester tester, String step) async {
   await tester.pumpAndSettle();
 }
 
+/// A screenshot test that unmounts the screen at its end, so that the providers
+/// that only the screen watched are disposed of before the test is checked.
+void _shot(String name, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(name, (tester) async {
+      await body(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(Duration.zero);
+    });
+
 void main() {
-  testWidgets('look back', (tester) async {
+  _shot('look back', (tester) async {
     await _pump(tester, _server(lookBack: sampleLookBack()),
         size: const Size(1100, 1000));
     await saveScreenshot('weekly-look-back');
   });
 
-  testWidgets('earlier weeks', (tester) async {
+  _shot('earlier weeks', (tester) async {
     final s = _server(lookBack: sampleLookBack(reviewed: true))
       ..history = {
         'entries': [
@@ -134,7 +143,7 @@ void main() {
     await saveScreenshot('weekly-history');
   });
 
-  testWidgets('choose projects', (tester) async {
+  _shot('choose projects', (tester) async {
     final s = _server()..chosen.add('p3');
     await _pump(tester, s);
     await _open(tester, 'projects');
@@ -149,7 +158,7 @@ void main() {
     await saveScreenshot('weekly-projects');
   });
 
-  testWidgets('the picker, grouped by theme', (tester) async {
+  _shot('the picker, grouped by theme', (tester) async {
     final s = _server()
       ..focusKnown = true
       ..chosen.add('p1');
@@ -166,7 +175,7 @@ void main() {
     await saveScreenshot('weekly-picker');
   });
 
-  testWidgets('new milestone', (tester) async {
+  _shot('new milestone', (tester) async {
     final s = _server();
     await _pump(tester, s);
     await _open(tester, 'projects');
@@ -180,14 +189,14 @@ void main() {
     await saveScreenshot('weekly-new-milestone');
   });
 
-  testWidgets('more than three milestones', (tester) async {
+  _shot('more than three milestones', (tester) async {
     final s = _server()..chosen.addAll(['p1', 'p2', 'p3', 'p4']);
     await _pump(tester, s);
     await _open(tester, 'projects');
     await saveScreenshot('weekly-cap');
   });
 
-  testWidgets('close a milestone', (tester) async {
+  _shot('close a milestone', (tester) async {
     final s = _server(lookBack: sampleLookBack());
     await _pump(tester, s, size: const Size(1100, 1000), extra: {
       'POST /milestones/m-op2/close': {
@@ -205,7 +214,7 @@ void main() {
     await saveScreenshot('weekly-close');
   });
 
-  testWidgets('give tasks a day', (tester) async {
+  _shot('give tasks a day', (tester) async {
     final s = _server()
       ..chosen.addAll(['p1', 'p2'])
       ..days.addAll({
@@ -219,7 +228,7 @@ void main() {
     await saveScreenshot('weekly-tasks');
   });
 
-  testWidgets('check and commit', (tester) async {
+  _shot('check and commit', (tester) async {
     final s = _server()
       ..chosen.addAll(['p1', 'p2'])
       ..days.addAll({

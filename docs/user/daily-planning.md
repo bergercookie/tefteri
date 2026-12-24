@@ -50,14 +50,15 @@ in the lighter color, and the list starts at the top. A day to come shows the ev
 
 ## Add a task
 
-1. In the daily view, choose Add task.
+1. In the daily view, choose the field Add a task.
 2. Type the title of the task.
-3. Choose the project for the task.
-4. Choose Save.
+3. If you connected more than one task app, choose the app.
+4. Press Enter, or choose the plus button next to the field.
 
 ![The Add a task field at the top of the daily view, with the text Book the train tickets.](../images/daily-quick-add.png)
 
-The task goes to your task app. It shows in the daily view when it is due on that day.
+The task goes to your task app, on the day that the view shows. If you want another project, use
+the plus button at the bottom of the screen and choose Task.
 
 ## Complete a task
 
@@ -75,13 +76,21 @@ through it. To reopen the task, choose the circle again.
 3. Choose Save.
 
 The daily view loads the day again. If you gave the task another due date, the task moves to that
-day. Choose Cancel to close the window and keep the old values.
+day. Choose Cancel to close the window and keep the old values. If you changed something and
+close the window another way, tefteri asks before it discards your changes.
+
+A task with a time shows the hours of its block, for example `18:00 - 19:00`. The due time of the
+task is the end of the block.
+
+## Open an event
+
+Choose an event to see and change its details.
 
 ## Delete a task
 
-1. Choose the task.
-2. Choose Delete.
-3. Choose Confirm to delete the task.
+1. Find the task in the daily view.
+2. Choose the bin at the right of the task.
+3. Choose Delete to confirm.
 
 The task is gone from your task app. You cannot undo this action in tefteri.
 
@@ -126,18 +135,6 @@ Press Esc to close the sheet. Your text stays.
 Your text is there when you open the sheet again. If the note app does not answer, the sheet stays open and shows the reason. Your text is not lost.
 
 If the day has no daily note yet, tefteri creates it in Trilium Next.
-
-## Link a note to a task
-
-You can write a note about a task. Tefteri links the note to the task.
-
-1. Choose the task.
-2. Choose Add note.
-3. Type your text.
-4. Choose where the text goes. You can choose the daily note or a note that you choose.
-5. Choose Save.
-
-The text goes to Trilium Next. The task shows a link to the note. Choose the link to read the note.
 
 ## If an app does not answer
 

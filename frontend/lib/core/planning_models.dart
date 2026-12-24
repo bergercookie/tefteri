@@ -778,3 +778,12 @@ class TaskReminder {
   /// Minutes before the due time that it fires, or null when there is none.
   final int? minutesBefore;
 }
+
+/// A timestamp of the server as a person reads it: the local day and time. Text
+/// that is not a timestamp stays as it is.
+String localStamp(Object? value) {
+  final at = DateTime.tryParse('${value ?? ''}');
+  if (at == null) return '${value ?? ''}';
+  final local = at.toLocal();
+  return '${dateKey(local)} ${hhmm(local)}';
+}

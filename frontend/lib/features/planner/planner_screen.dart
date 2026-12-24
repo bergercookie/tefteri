@@ -395,11 +395,19 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     ];
     final now = widget.clock();
     final today = DateTime(now.year, now.month, now.day);
-    final base = task.dueAt != null && task.scheduledStart != null
-        ? task.scheduledStart!.toLocal()
-        : (days.contains(today) ? today : days.first);
+    // The day that the task has now is the first choice, also outside the two weeks.
+    final has = (task.scheduledStart ?? task.dueAt)?.toLocal();
+    if (has != null) {
+      final own = DateTime(has.year, has.month, has.day);
+      if (!days.contains(own)) {
+        days
+          ..add(own)
+          ..sort();
+      }
+    }
+    final base = has ?? (days.contains(today) ? today : days.first);
     final initial = task.scheduledStart != null
-        ? base
+        ? task.scheduledStart!.toLocal()
         : DateTime(base.year, base.month, base.day, defaultScheduleHour);
     final picked = await showAppDialog<DateTime>(
       context: context,

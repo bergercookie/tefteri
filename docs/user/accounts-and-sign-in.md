@@ -69,6 +69,8 @@ Use the new password the next time you sign in.
 
 ![The Admin settings page. It shows the server version and the client app version, and it lists one page: Users.](../images/admin-settings-page.png)
 
+You cannot disable or delete your own account, so your own row does not have these buttons.
+
 Only an administrator sees the Admin settings menu item. The Users screen is inside it. The first administrator comes from the deployment settings.
 
 ## See which versions run

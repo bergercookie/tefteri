@@ -62,6 +62,8 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
   late final _url = TextEditingController(
       text: '${widget.initial?.settings['base_url'] ?? ''}');
   final _token = TextEditingController();
+  final _nameFocus = FocusNode();
+  bool _nameVisited = false;
 
   bool get _editing => widget.initial != null;
 
@@ -71,6 +73,18 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     for (final c in [_name, _url, _token]) {
       c.addListener(() => setState(() {}));
     }
+    // The name is filled in already: the first visit selects it, so that
+    // typing replaces it.
+    _nameFocus.addListener(() {
+      if (!_nameFocus.hasFocus || _nameVisited) return;
+      _nameVisited = true;
+      // After the tap, which would put the cursor where it landed.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _name.selection =
+            TextSelection(baseOffset: 0, extentOffset: _name.text.length);
+      });
+    });
   }
 
   @override
@@ -78,6 +92,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     _name.dispose();
     _url.dispose();
     _token.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -136,6 +151,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
               TextField(
                 key: const Key('new-connection-name'),
                 controller: _name,
+                focusNode: _nameFocus,
                 decoration: const InputDecoration(labelText: 'Name'),
               ),
               if (_provider.usesToken) ...[

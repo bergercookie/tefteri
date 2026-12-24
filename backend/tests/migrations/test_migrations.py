@@ -1462,7 +1462,8 @@ def test_the_head_revision_follows_0026() -> None:
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[2] / "migrations"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_current_head() == "0039"
+    assert script.get_current_head() == "0040"
+    assert script.get_revision("0040").down_revision == "0039"
     assert script.get_revision("0039").down_revision == "0038"
     assert script.get_revision("0038").down_revision == "0037"
     assert script.get_revision("0037").down_revision == "0036"
@@ -1583,7 +1584,8 @@ def test_the_head_revision_is_0027_and_it_follows_0026() -> None:
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[2] / "migrations"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_current_head() == "0039"
+    assert script.get_current_head() == "0040"
+    assert script.get_revision("0040").down_revision == "0039"
     assert script.get_revision("0036").down_revision == "0035"
     assert script.get_revision("0035").down_revision == "0034"
     assert script.get_revision("0034").down_revision == "0033"
@@ -1858,3 +1860,16 @@ def test_0027_adds_checklist_source_paths_and_keeps_users(
     }
     with alembic_engine.connect() as conn:
         assert conn.exec_driver_sql("select count(*) from users").scalar() == 1
+
+
+def test_0040_adds_the_configured_password_hash(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    alembic_runner.migrate_up_to("0039")
+    alembic_runner.insert_into("users", {"id": "11111111-1111-1111-1111-111111111111"} | _USER)
+    alembic_runner.migrate_up_to("0040")
+    with alembic_engine.connect() as conn:
+        assert conn.exec_driver_sql("select config_password_hash from users").scalar() is None
+    alembic_runner.migrate_down_to("0039")
+    columns = {c["name"] for c in inspect(alembic_engine).get_columns("users")}
+    assert "config_password_hash" not in columns

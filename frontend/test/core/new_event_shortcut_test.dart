@@ -124,6 +124,9 @@ void main() {
           reason: route);
       expect(find.byKey(const Key('new-task-dialog')), findsNothing);
     }
+    // The dialog's calendar list is dropped with the dialog: let that run.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(Duration.zero);
   });
 
   testWidgets('plain N still opens the task dialog', (tester) async {

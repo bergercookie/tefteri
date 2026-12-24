@@ -188,5 +188,9 @@ void main() {
     expect(find.text('Add'), findsNothing);
     await _pump(tester);
     expect(find.text('Add'), findsOneWidget);
+    // The container outlives the tree here: let it dispose of what the tree
+    // no longer watches.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(Duration.zero);
   });
 }

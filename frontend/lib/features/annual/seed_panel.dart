@@ -80,6 +80,10 @@ class _SeedPanelState extends ConsumerState<SeedPanel> {
   late final _fromField = TextEditingController(text: '$_from');
   String? _fromError;
   final List<_GoalDraft> _drafts = [];
+
+  /// The drafts of the other source years, so that a look at another year
+  /// loses no edit.
+  final Map<int, List<_GoalDraft>> _kept = {};
   String? _error;
   bool _saving = false;
 
@@ -87,6 +91,9 @@ class _SeedPanelState extends ConsumerState<SeedPanel> {
   void dispose() {
     _fromField.dispose();
     _clear();
+    for (final d in _kept.values.expand((d) => d)) {
+      d.dispose();
+    }
     super.dispose();
   }
 
@@ -106,8 +113,11 @@ class _SeedPanelState extends ConsumerState<SeedPanel> {
       }
       _fromError = null;
       if (y != _from) {
+        _kept[_from] = [..._drafts];
         _from = y;
-        _clear();
+        _drafts
+          ..clear()
+          ..addAll(_kept.remove(y) ?? const []);
       }
     });
   }

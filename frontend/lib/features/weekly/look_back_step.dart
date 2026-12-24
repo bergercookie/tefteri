@@ -42,9 +42,20 @@ class LookBackStep extends ConsumerStatefulWidget {
 
 class _LookBackStepState extends ConsumerState<LookBackStep> {
   final _reflection = TextEditingController();
-  final Map<String, LookBackAnswer> _answers = {};
+
+  /// Kept outside the step, so that a look at another step loses nothing.
+  late final LookBackDraft _draft =
+      ref.read(lookBackDraftProvider(widget.state.lookBack?.planId ?? ''));
+  Map<String, LookBackAnswer> get _answers => _draft.answers;
   ReviewResult? _saved;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reflection.text = _draft.reflection;
+    _reflection.addListener(() => _draft.reflection = _reflection.text);
+  }
 
   @override
   void dispose() {
@@ -72,6 +83,7 @@ class _LookBackStepState extends ConsumerState<LookBackStep> {
       return api.state(widget.actions.week);
     });
     if (!mounted) return;
+    if (ok) _draft.clear();
     setState(() {
       _saving = false;
       if (ok) _saved = result;

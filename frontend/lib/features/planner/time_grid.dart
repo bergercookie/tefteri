@@ -17,6 +17,12 @@ double offsetToMinutes(double dy, {double hour = hourHeight}) => dy / hour * 60;
 double minutesToOffset(num minutes, {double hour = hourHeight}) =>
     minutes / 60 * hour;
 
+/// Minutes after midnight on the clock at the local time [t].
+///
+/// Not the time that passed since midnight: the two differ on a day that changes to or from
+/// summer time, and the grid shows clock hours.
+int minutesOfDay(DateTime t) => t.hour * 60 + t.minute;
+
 /// Snaps [minutes] down to the start of its 15-minute slot, inside the day.
 int snapMinutes(double minutes) {
   final slot = (minutes / slotMinutes).floor() * slotMinutes;
@@ -32,7 +38,10 @@ DateTime slotStart(DateTime day, double dy, {double hour = hourHeight}) {
 /// Where one block sits among overlapping blocks: [column] of [columns].
 class BlockColumn {
   /// Creates a placement.
-  const BlockColumn(this.index, this.column, this.columns);
+  const BlockColumn(this.index, this.column, this.columns, {this.group = 0});
+
+  /// Which run of overlapping blocks holds the block, counted from the top of the day.
+  final int group;
 
   /// Index of the block in the list given to [layoutOverlaps].
   final int index;
@@ -58,11 +67,14 @@ List<BlockColumn> layoutOverlaps(List<(int, int)> spans) {
   var groupEnd = -1;
   final columnEnds = <int>[];
   final columnOf = <int, int>{};
+  var groups = 0;
 
   void flush() {
     for (final i in group) {
-      result[i] = BlockColumn(i, columnOf[i]!, columnEnds.length);
+      result[i] =
+          BlockColumn(i, columnOf[i]!, columnEnds.length, group: groups);
     }
+    groups++;
     group = [];
     columnEnds.clear();
   }

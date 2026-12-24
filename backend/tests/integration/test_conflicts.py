@@ -105,3 +105,38 @@ async def test_conflicts_are_private_to_their_owner(api: AsyncClient, world: Fak
         json={"resolution": "keep_remote"},
     )
     assert missing.status_code == 404
+
+
+async def test_a_conflict_on_an_item_that_is_gone_in_the_app_can_be_closed(
+    api: AsyncClient, world: FakeWorld
+) -> None:
+    task_id, remote_id = await _task(api, world)
+    world.tasks["default"].edit_remotely(remote_id, "Changed in the app")
+    await api.patch(f"{V1}/tasks/{task_id}", json={"title": "Mine"})
+    conflict = (await api.get(f"{V1}/conflicts")).json()[0]
+    await world.tasks["default"].delete_task(remote_id)
+
+    r = await api.post(
+        f"{V1}/conflicts/{conflict['id']}/resolve", json={"resolution": "keep_local"}
+    )
+    assert r.status_code == 404 and r.json()["code"] == "remote_gone"
+    assert "closed" in r.json()["detail"]
+    assert (await api.get(f"{V1}/conflicts")).json() == []
+    assert (await api.get(f"{V1}/tasks/{task_id}")).json()["sync_state"] == "deleted_remotely"
+
+
+async def test_a_conflict_of_a_removed_connection_can_be_closed(
+    api: AsyncClient, world: FakeWorld
+) -> None:
+    task_id, remote_id = await _task(api, world)
+    world.tasks["default"].edit_remotely(remote_id, "Changed in the app")
+    await api.patch(f"{V1}/tasks/{task_id}", json={"title": "Mine"})
+    conflict = (await api.get(f"{V1}/conflicts")).json()[0]
+    connection = (await api.get(f"{V1}/tasks/{task_id}")).json()["connection_id"]
+    assert (await api.delete(f"{V1}/connections/{connection}")).status_code == 204
+
+    r = await api.post(
+        f"{V1}/conflicts/{conflict['id']}/resolve", json={"resolution": "keep_remote"}
+    )
+    assert r.status_code == 409 and r.json()["code"] == "item_gone"
+    assert (await api.get(f"{V1}/conflicts")).json() == []

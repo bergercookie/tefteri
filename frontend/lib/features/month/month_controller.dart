@@ -31,6 +31,7 @@ class MonthController extends StateNotifier<AsyncValue<MonthPlan>> {
   /// Saves the selected entries and publishes the returned plan.
   Future<void> saveFocus(List<Map<String, Object?>> entries) async {
     final result = await _api.saveFocus(month, entries);
+    if (!mounted) return;
     final saved = result['focus'];
     if (saved is Map) {
       state = AsyncData(MonthPlan.fromJson(Map<String, dynamic>.from(saved)));
@@ -58,10 +59,11 @@ class MonthController extends StateNotifier<AsyncValue<MonthPlan>> {
         inProjectId: inProjectId,
         target: target);
     final focus = result['focus'];
-    if (focus is Map) {
+    if (!mounted) {
+    } else if (focus is Map) {
       state = AsyncData(MonthPlan.fromJson(Map<String, dynamic>.from(focus)));
     } else {
-      await load();
+      if (mounted) await load();
     }
     return {
       'batch_id': result['batch_id'],
@@ -72,6 +74,7 @@ class MonthController extends StateNotifier<AsyncValue<MonthPlan>> {
   /// Undoes a focus change and updates the plan.
   Future<void> undo(String batchId) async {
     final result = await _api.undo(month, batchId);
+    if (!mounted) return;
     final focus = result['focus'];
     if (focus is Map) {
       state = AsyncData(MonthPlan.fromJson(Map<String, dynamic>.from(focus)));
@@ -82,27 +85,61 @@ class MonthController extends StateNotifier<AsyncValue<MonthPlan>> {
 }
 
 /// Plan state, isolated by month key.
-final monthPlanProvider = StateNotifierProvider.family<MonthController,
-    AsyncValue<MonthPlan>, String>(
+final monthPlanProvider = StateNotifierProvider.autoDispose
+    .family<MonthController, AsyncValue<MonthPlan>, String>(
   (ref, month) => MonthController(ref.watch(monthApiProvider), month),
 );
 
 /// Suggestions remain separate from saved plan entries until Save.
 final monthSuggestionsProvider =
-    FutureProvider.family<MonthSuggestions, String>((ref, month) {
+    FutureProvider.autoDispose.family<MonthSuggestions, String>((ref, month) {
   return ref.watch(monthApiProvider).suggestions(month);
 });
 
 /// Reads the available theme choices for the monthly picker.
 final monthThemesProvider =
-    FutureProvider.family<MonthThemePicker, String>((ref, month) {
+    FutureProvider.autoDispose.family<MonthThemePicker, String>((ref, month) {
   return ref.watch(monthApiProvider).themes(month);
+});
+
+/// What the user typed into the review of one month and did not save yet. It
+/// is kept while the app runs, also when the review page is left.
+class MonthReviewDraft {
+  /// Manual values typed in the review, not yet saved to the series.
+  final Map<String, num> values = {};
+
+  /// The text of the value fields, also text that is not a number.
+  final Map<String, String> texts = {};
+
+  /// Decisions edited in the review, including replacement ids.
+  final Map<String, Map<String, Object?>> decisions = {};
+
+  /// A value field holds text that is not a number.
+  bool get hasInvalidValue => texts.entries
+      .any((e) => e.value.trim().isNotEmpty && !values.containsKey(e.key));
+
+  /// Forgets everything, after a save.
+  void clear() {
+    values.clear();
+    texts.clear();
+    decisions.clear();
+  }
+}
+
+/// The unsaved review of each month.
+final monthReviewDraftProvider =
+    Provider.family<MonthReviewDraft, String>((ref, month) {
+  // Another server or user starts with an empty draft.
+  ref.watch(monthApiProvider);
+  return MonthReviewDraft();
 });
 
 /// A review and its unsaved values/decisions for one month.
 class MonthReviewController extends StateNotifier<AsyncValue<MonthReview>> {
   /// Creates a review controller and reads its current draft or snapshot.
-  MonthReviewController(this._api, this.month) : super(const AsyncLoading()) {
+  MonthReviewController(this._api, this.month, [MonthReviewDraft? draft])
+      : draft = draft ?? MonthReviewDraft(),
+        super(const AsyncLoading()) {
     load();
   }
 
@@ -111,11 +148,14 @@ class MonthReviewController extends StateNotifier<AsyncValue<MonthReview>> {
   /// Month key in `YYYY-MM`.
   final String month;
 
+  /// What the user typed and did not save.
+  final MonthReviewDraft draft;
+
   /// Manual values typed in the review, not yet saved to the series.
-  final Map<String, num> values = {};
+  Map<String, num> get values => draft.values;
 
   /// Decisions edited in the review, including replacement ids.
-  final Map<String, Map<String, Object?>> decisions = {};
+  Map<String, Map<String, Object?>> get decisions => draft.decisions;
 
   /// Loads a live draft or stored review.
   Future<void> load({int? version}) async {
@@ -173,8 +213,7 @@ class MonthReviewController extends StateNotifier<AsyncValue<MonthReview>> {
       values: values,
       confirmNewVersion: confirmNewVersion,
     );
-    values.clear();
-    decisions.clear();
+    draft.clear();
     await load();
     return result;
   }
@@ -187,7 +226,8 @@ class MonthReviewController extends StateNotifier<AsyncValue<MonthReview>> {
 }
 
 /// Review state and editable draft retained separately for each month.
-final monthReviewProvider = StateNotifierProvider.family<MonthReviewController,
-    AsyncValue<MonthReview>, String>(
-  (ref, month) => MonthReviewController(ref.watch(monthApiProvider), month),
+final monthReviewProvider = StateNotifierProvider.autoDispose
+    .family<MonthReviewController, AsyncValue<MonthReview>, String>(
+  (ref, month) => MonthReviewController(ref.watch(monthApiProvider), month,
+      ref.watch(monthReviewDraftProvider(month))),
 );

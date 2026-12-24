@@ -14,6 +14,7 @@ import '../../core/planning_models.dart';
 import '../../theme/theme.dart';
 import 'details_dialogs.dart';
 import 'hover_lift.dart';
+import 'no_task_app.dart';
 import 'planner_draggable.dart';
 import 'planner_providers.dart';
 import 'planner_visibility.dart';
@@ -78,6 +79,7 @@ class _TaskPaneState extends ConsumerState<TaskPane> {
     final counts = ref.watch(taskCountsProvider).valueOrNull ?? const {};
     final tasks = ref.watch(plannerTasksProvider);
     final pending = ref.watch(pendingTaskProvider);
+    final unconnected = noTaskApp(ref);
     return Column(
       key: const Key('task-pane'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,7 +178,9 @@ class _TaskPaneState extends ConsumerState<TaskPane> {
                 data: (list) => !ref.watch(plannerVisibilityProvider).showTasks
                     ? _hidden()
                     : list.isEmpty
-                        ? _empty(searching, query)
+                        ? (unconnected
+                            ? const NoTaskApp()
+                            : _empty(searching, query))
                         : ListView(
                             children: [
                               for (final t in list) _row(t, pending == t.id),

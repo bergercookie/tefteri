@@ -122,71 +122,77 @@ class _AnnualReviewScreenState extends ConsumerState<AnnualReviewScreen> {
         ],
       );
     }
-    return ListView(
+    // Not a lazy list: a note that is typed and not saved must survive a
+    // scroll.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.md),
-      children: [
-        const TermHint(
-            id: 'annual-review-terms',
-            title: 'What these words mean',
-            terms: annualReviewTerms,
-            compact: true),
-        RuleCard(state: review.state),
-        const SizedBox(height: Space.sm),
-        if (review.inProgress)
-          _banner(context, 'In progress',
-              'This year is not over. Values are shown up to now.'),
-        if (review.empty?.reason == 'no_snapshots')
-          _banner(context, 'No snapshots yet',
-              'The year has no monthly review snapshot. Add one from a monthly review.'),
-        if (review.empty?.reason == 'no_goals')
-          EmptyState(
-            key: const Key('review-empty'),
-            message: 'No goals for this year yet.',
-            action: OutlinedButton(
-              key: const Key('open-annual-plan'),
-              onPressed: () => context.go('/annual?year=${review.year}'),
-              child: const Text('Open annual planning'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const TermHint(
+              id: 'annual-review-terms',
+              title: 'What these words mean',
+              terms: annualReviewTerms,
+              compact: true),
+          RuleCard(state: review.state),
+          const SizedBox(height: Space.sm),
+          if (review.inProgress)
+            _banner(context, 'In progress',
+                'This year is not over. Values are shown up to now.'),
+          if (review.empty?.reason == 'no_snapshots')
+            _banner(context, 'No snapshots yet',
+                'The year has no monthly review snapshot. Add one from a monthly review.'),
+          if (review.empty?.reason == 'no_goals')
+            EmptyState(
+              key: const Key('review-empty'),
+              message: 'No goals for this year yet.',
+              action: OutlinedButton(
+                key: const Key('open-annual-plan'),
+                onPressed: () => context.go('/annual?year=${review.year}'),
+                child: const Text('Open annual planning'),
+              ),
             ),
+          const SizedBox(height: Space.sm),
+          Text('Months', style: text.titleMedium),
+          Text(
+              '${review.coverage.stored} of ${review.coverage.expected} months '
+              'covered.',
+              key: const Key('coverage'),
+              style: quiet),
+          const SizedBox(height: Space.xs),
+          MonthCoverageStrip(months: review.months),
+          const SizedBox(height: Space.lg),
+          for (final goal in review.goals)
+            GoalReviewCard(
+              key: ValueKey('goal-${goal.id}'),
+              goal: goal,
+              onSaveNote: (body) =>
+                  controller.putNote(goalId: goal.id, body: body),
+              onDeleteNote: goal.note == null
+                  ? null
+                  : () => controller.deleteNote(goalId: goal.id),
+            ),
+          const SizedBox(height: Space.md),
+          Text('Completed work', style: text.titleMedium),
+          const SizedBox(height: Space.xs),
+          YearSplitCard(split: review.split, year: review.year),
+          const SizedBox(height: Space.lg),
+          Text('The year in a note', style: text.titleMedium),
+          NoteEditor(
+            key: const Key('year-note'),
+            note: review.yearNote,
+            label: 'Note on the year',
+            onSave: (body) => controller.putNote(body: body),
+            onDelete:
+                review.yearNote == null ? null : () => controller.deleteNote(),
           ),
-        const SizedBox(height: Space.sm),
-        Text('Months', style: text.titleMedium),
-        Text(
-            '${review.coverage.stored} of ${review.coverage.expected} months '
-            'covered.',
-            key: const Key('coverage'),
-            style: quiet),
-        const SizedBox(height: Space.xs),
-        MonthCoverageStrip(months: review.months),
-        const SizedBox(height: Space.lg),
-        for (final goal in review.goals)
-          GoalReviewCard(
-            goal: goal,
-            onSaveNote: (body) =>
-                controller.putNote(goalId: goal.id, body: body),
-            onDeleteNote: goal.note == null
-                ? null
-                : () => controller.deleteNote(goalId: goal.id),
-          ),
-        const SizedBox(height: Space.md),
-        Text('Completed work', style: text.titleMedium),
-        const SizedBox(height: Space.xs),
-        YearSplitCard(split: review.split, year: review.year),
-        const SizedBox(height: Space.lg),
-        Text('The year in a note', style: text.titleMedium),
-        NoteEditor(
-          key: const Key('year-note'),
-          note: review.yearNote,
-          label: 'Note on the year',
-          onSave: (body) => controller.putNote(body: body),
-          onDelete:
-              review.yearNote == null ? null : () => controller.deleteNote(),
-        ),
-        const SizedBox(height: Space.lg),
-        NextYearCard(nextYear: review.nextYear),
-        const SizedBox(height: Space.lg),
-        PlanningChecklist(
-            kind: ChecklistKind.year, day: DateTime(review.year), card: true),
-      ],
+          const SizedBox(height: Space.lg),
+          NextYearCard(nextYear: review.nextYear),
+          const SizedBox(height: Space.lg),
+          PlanningChecklist(
+              kind: ChecklistKind.year, day: DateTime(review.year), card: true),
+        ],
+      ),
     );
   }
 

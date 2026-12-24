@@ -21,8 +21,8 @@ void main() {
     await pumpWithApi(tester, api, const ConflictsScreen());
     expect(find.text('Your version'), findsOneWidget);
     expect(find.text('Other app version'), findsOneWidget);
-    expect(find.text('title: Write report'), findsOneWidget);
-    expect(find.text('title: Write final report'), findsOneWidget);
+    expect(find.text('Title: Write report'), findsOneWidget);
+    expect(find.text('Title: Write final report'), findsOneWidget);
   });
 
   testWidgets('keep your version posts keep_local and reloads', (tester) async {

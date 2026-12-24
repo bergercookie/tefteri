@@ -16,6 +16,11 @@ class User(IdMixin, CreatedMixin, Base):
     username: Mapped[str] = mapped_column(String(150), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    config_password_hash: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, default=None
+    )
+    """The password hash of the deployment settings that was applied last (the first
+    administrator only). A restart then does not undo a password that was changed in tefteri."""
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     random_time_on_date_drop: Mapped[bool] = mapped_column(

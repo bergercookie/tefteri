@@ -42,6 +42,15 @@ class _NoteEditorState extends State<NoteEditor> {
   String? _error;
 
   @override
+  void didUpdateWidget(covariant NoteEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Follow a note that changed elsewhere, but never over typed text.
+    if (_text.text == (oldWidget.note?.body ?? '')) {
+      _text.text = widget.note?.body ?? '';
+    }
+  }
+
+  @override
   void dispose() {
     _text.dispose();
     super.dispose();
@@ -75,10 +84,18 @@ class _NoteEditorState extends State<NoteEditor> {
       messenger?.showSnackBar(SnackBar(
         content: Text('Note deleted: ${lost.body}'),
         duration: const Duration(seconds: 8),
+        // A snackbar with an action would otherwise stay until it is closed.
+        persist: false,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () async {
-            await widget.onSave(lost.body);
+            try {
+              final note = await widget.onSave(lost.body);
+              if (mounted) _text.text = note.body;
+            } on DioException catch (e) {
+              messenger
+                  .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
+            }
           },
         ),
       ));

@@ -4,9 +4,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api_error.dart';
 import '../../core/app_selection.dart';
 import '../../theme/theme.dart';
 import 'month_api.dart';
+import 'month_controller.dart';
 import 'month_models.dart';
 
 /// One review decision and its effect-first confirmation.
@@ -17,6 +19,7 @@ class ThemeDecisionCard extends ConsumerStatefulWidget {
     required this.theme,
     required this.initialDecision,
     required this.onChanged,
+    this.replacementId,
     super.key,
   });
 
@@ -25,6 +28,9 @@ class ThemeDecisionCard extends ConsumerStatefulWidget {
 
   /// Theme payload from the review.
   final Map<String, dynamic> theme;
+
+  /// The theme that replaces this one, when the choice is `replace`.
+  final String? replacementId;
 
   /// Previously stored choice, or `later`.
   final String initialDecision;
@@ -40,6 +46,7 @@ class ThemeDecisionCard extends ConsumerStatefulWidget {
 class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
   late String _decision;
   String? _replacementName;
+  String? _error;
 
   @override
   void initState() {
@@ -60,7 +67,14 @@ class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
     String? replacementId;
     String? replacementName;
     if (choice == 'replace') {
-      final picker = await ref.read(monthApiProvider).themes(widget.month);
+      setState(() => _error = null);
+      final MonthThemePicker picker;
+      try {
+        picker = await ref.read(monthApiProvider).themes(widget.month);
+      } catch (error) {
+        if (mounted) setState(() => _error = apiErrorMessage(error));
+        return;
+      }
       if (!mounted) return;
       final options = picker.themes
           .where((item) => item.projectId != widget.theme['project_id']);
@@ -161,6 +175,18 @@ class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
     widget.onChanged(choice, replacementProjectId: replacementId);
   }
 
+  /// The name of the replacement: the one just chosen, or the name of the
+  /// stored theme.
+  String _replacement() {
+    final id = widget.replacementId;
+    if (_replacementName != null || id == null) {
+      return _replacementName ?? 'another theme';
+    }
+    final themes = ref.watch(monthThemesProvider(widget.month)).valueOrNull;
+    return themes?.themes.where((t) => t.projectId == id).firstOrNull?.name ??
+        'another theme';
+  }
+
   @override
   Widget build(BuildContext context) => Container(
         key: Key('decision-card-${widget.theme['project_id']}'),
@@ -178,10 +204,14 @@ class _ThemeDecisionCardState extends ConsumerState<ThemeDecisionCard> {
             if (_decision != 'later')
               Text(
                 _decision == 'replace'
-                    ? 'Replace with ${_replacementName ?? 'another theme'}'
+                    ? 'Replace with ${_replacement()}'
                     : 'Decision: $_decision',
                 key: Key('decision-current-${widget.theme['project_id']}'),
               ),
+            if (_error != null)
+              Text(_error!,
+                  key: Key('decision-error-${widget.theme['project_id']}'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
             Wrap(
               spacing: Space.xs,
               children: [

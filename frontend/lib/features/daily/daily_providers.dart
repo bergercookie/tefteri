@@ -10,6 +10,8 @@ import '../../core/planning_models.dart';
 final dailyClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// Loads the day view for a `YYYY-MM-DD` key.
-final dayViewProvider = FutureProvider.family<DayView, String>((ref, date) {
+// Not kept when the day view is closed: a visit reads the day again.
+final dayViewProvider =
+    FutureProvider.autoDispose.family<DayView, String>((ref, date) {
   return ref.watch(planningApiProvider).day(date);
 });

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tefteri/core/auth_controller.dart';
 import 'package:tefteri/core/shell.dart';
 import 'package:tefteri/core/versions.dart';
+import 'package:tefteri/features/conflicts/conflicts_screen.dart';
 
 void main() {
   testWidgets('the header shows the sync button', (tester) async {
@@ -116,6 +117,8 @@ Future<void> _pumpWide(WidgetTester tester, double width,
   await tester.pumpWidget(ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((ref) => _FakeAuth(ref, admin)),
+      // No server in these tests: the menu counts no conflicts.
+      conflictsProvider.overrideWith((_) async => const []),
     ],
     child: const MaterialApp(home: AppShell(title: 'T', body: SizedBox())),
   ));

@@ -614,7 +614,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 narrow,
                 key: 'collapse-all',
                 icon: Icons.unfold_less,
-                label: _collapsed.isEmpty ? 'Collapse all' : 'Expand all',
+                label: _collapsed.containsAll(collapsibleIds(c))
+                    ? 'Expand all'
+                    : 'Collapse all',
                 onPressed: toggleAll,
               ),
               _toolButton(

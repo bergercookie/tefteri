@@ -110,10 +110,10 @@ void main() {
       (tester) async {
     await _pump(tester, {});
     expect(find.text('Work calendar'), findsOneWidget);
-    expect(find.textContaining('calendar - google_calendar'), findsOneWidget);
-    expect(find.textContaining('vikunja - https://old.test'), findsOneWidget);
-    expect(find.textContaining('(ok)'), findsOneWidget);
-    expect(find.textContaining('never (none)'), findsOneWidget);
+    expect(find.textContaining('Calendar · Google Calendar'), findsOneWidget);
+    expect(find.textContaining('Vikunja · https://old.test'), findsOneWidget);
+    expect(find.textContaining('(OK)'), findsOneWidget);
+    expect(find.textContaining('Last sync: never'), findsOneWidget);
     expect(find.byKey(const Key('failure-c1')), findsNothing);
   });
 

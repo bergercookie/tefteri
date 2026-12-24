@@ -12,6 +12,9 @@ import '../../core/planning_models.dart';
 import '../../core/shell.dart';
 import '../../theme/theme.dart';
 import '../checklists/checklist_panel.dart';
+import '../projects/effect_dialog.dart' show undoSnackBarDuration;
+import '../statistics/categories_card.dart';
+import '../settings/sync_controller.dart';
 import '../projects/term_hint.dart';
 import 'earlier_format_view.dart';
 import 'focus_change_dialog.dart';
@@ -38,6 +41,10 @@ class MonthScreen extends ConsumerStatefulWidget {
 class _MonthScreenState extends ConsumerState<MonthScreen> {
   late DateTime _first;
   String? _draftMonth;
+  MonthPlan? _draftPlan;
+
+  /// The draft holds edits that are not saved: a reload must not replace it.
+  bool _dirty = false;
   List<Map<String, Object?>> _draft = [];
   final Map<String, int?> _pendingTargets = {};
   final Set<String> _invalidTargets = {};
@@ -55,16 +62,20 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
   }
 
   void _initializeDraft(MonthPlan plan) {
-    if (_draftMonth == plan.month) return;
-    _draftMonth = plan.month;
-    _error = null;
-    if (plan.focusKnown) {
-      _draft = [
-        for (final entry in plan.activeEntries) _entryMap(entry),
-      ];
-      return;
+    final sameMonth = _draftMonth == plan.month;
+    if (sameMonth && identical(_draftPlan, plan)) return;
+    // A newer read of a saved plan replaces the draft, unless the user has
+    // edits in it. An unsaved plan keeps its suggestions and selections.
+    if (sameMonth && (_dirty || !plan.focusKnown)) return;
+    if (!sameMonth) {
+      _error = null;
+      _dirty = false;
     }
-    _draft = [];
+    _draftMonth = plan.month;
+    _draftPlan = plan;
+    _draft = plan.focusKnown
+        ? [for (final entry in plan.activeEntries) _entryMap(entry)]
+        : [];
   }
 
   Map<String, Object?> _entryMap(MonthEntry entry) => {
@@ -118,6 +129,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
       for (final entry in _draft) '${entry['project_id']}': entry,
     };
     setState(() {
+      _dirty = true;
       _invalidTargets.remove('suggestion');
       _draft = [
         for (final theme in selected)
@@ -190,6 +202,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
             padding: const EdgeInsets.all(Space.lg),
             child: ThemePicker(
               month: _month,
+              single: true,
               initialSelection: const [],
               onSelectionChanged: (items) {
                 selected = items.isEmpty ? null : items.first;
@@ -209,13 +222,16 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     );
   }
 
-  Future<void> _applyFocusChange(
+  /// Previews, confirms and applies one change. Answers false when the change
+  /// was not made (cancelled or failed).
+  Future<bool> _applyFocusChange(
     MonthPlan plan, {
     required String kind,
     String? outProjectId,
     String? inProjectId,
     Object? target,
   }) async {
+    final month = _month;
     setState(() {
       _saving = true;
       _error = null;
@@ -223,56 +239,64 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     try {
       final api = ref.read(monthApiProvider);
       final preview = await api.change(
-        _month,
+        month,
         kind: kind,
         outProjectId: outProjectId,
         inProjectId: inProjectId,
         target: target,
         dryRun: true,
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       final confirm = await showFocusChangeDialog(
         context,
         kind: kind,
         effect: monthJsonMap(preview['effect']),
       );
-      if (confirm != true || !mounted) return;
+      if (confirm != true || !mounted) return false;
       final result = await api.change(
-        _month,
+        month,
         kind: kind,
         outProjectId: outProjectId,
         inProjectId: inProjectId,
         target: target,
       );
-      if (!mounted) return;
-      if (kind == 'target' && outProjectId != null) {
-        final index =
-            _draft.indexWhere((entry) => entry['project_id'] == outProjectId);
-        if (index >= 0) _draft[index]['target'] = target;
-        _pendingTargets.remove(outProjectId);
-      }
-      ref.invalidate(monthThemesProvider(_month));
-      await ref.read(monthPlanProvider(_month).notifier).load();
-      if (!mounted) return;
+      if (!mounted) return true;
+      if (outProjectId != null) _pendingTargets.remove(outProjectId);
+      ref.invalidate(monthThemesProvider(month));
+      await ref.read(monthPlanProvider(month).notifier).load();
+      if (!mounted) return true;
       final batch = '${result['batch_id']}';
-      ScaffoldMessenger.of(context)
+      final messenger = ScaffoldMessenger.of(context);
+      messenger
         ..clearSnackBars()
         ..showSnackBar(SnackBar(
           key: const Key('focus-undo-snackbar'),
+          duration: undoSnackBarDuration,
+          // A snackbar with an action would otherwise stay until it is closed.
+          persist: false,
           content: Text(
               '${monthJsonMap(result['effect'])['message'] ?? 'Focus changed.'}'),
           action: SnackBarAction(
             label: 'Undo',
+            // The snackbar outlives this page, so it must not need it.
             onPressed: () async {
-              await ref.read(monthPlanProvider(_month).notifier).undo(batch);
-              if (mounted) {
-                ref.invalidate(monthThemesProvider(_month));
+              try {
+                await api.undo(month, batch);
+              } catch (error) {
+                messenger.showSnackBar(
+                    SnackBar(content: Text(apiErrorMessage(error))));
+                return;
               }
+              if (!mounted) return;
+              ref.invalidate(monthThemesProvider(month));
+              await ref.read(monthPlanProvider(month).notifier).load();
             },
           ),
         ));
+      return true;
     } catch (error) {
       if (mounted) setState(() => _error = apiErrorMessage(error));
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -283,18 +307,18 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
         plan.focusKnown &&
         plan.state == 'current') {
       for (final change in _pendingTargets.entries.toList()) {
-        await _applyFocusChange(
+        final applied = await _applyFocusChange(
           plan,
           kind: 'target',
           outProjectId: change.key,
           target: change.value,
         );
-        if (!mounted) return;
-        if (_error != null) return;
+        // Keep the changes that were not made, with their Apply button.
+        if (!applied || !mounted) return;
       }
-      setState(_pendingTargets.clear);
       return;
     }
+    final month = _month;
     setState(() {
       _saving = true;
       _error = null;
@@ -308,7 +332,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
           },
       ];
       final api = ref.read(monthApiProvider);
-      final preview = await api.saveFocus(_month, entries, dryRun: true);
+      final preview = await api.saveFocus(month, entries, dryRun: true);
       if (!mounted) return;
       final effect = monthJsonMap(preview['effect']);
       final accepted = await showAppDialog<bool>(
@@ -343,9 +367,13 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
         ),
       );
       if (accepted != true || !mounted) return;
-      await ref.read(monthPlanProvider(_month).notifier).saveFocus(entries);
+      await ref.read(monthPlanProvider(month).notifier).saveFocus(entries);
       if (!mounted) return;
-      setState(() => _pendingTargets.clear());
+      setState(() {
+        _pendingTargets.clear();
+        _dirty = false;
+        _draftMonth = null;
+      });
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Monthly focus saved.')));
     } catch (error) {
@@ -402,6 +430,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
           onPressed: () {
             final today = DateTime.now();
             setState(() {
+              _error = null;
               _first = DateTime(today.year, today.month, 1);
               _draftMonth = null;
               _draft = [];
@@ -419,9 +448,14 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
   Widget build(BuildContext context) {
     final planState = ref.watch(monthPlanProvider(_month));
     ref.listen(monthPlanProvider(_month), (previous, next) {
-      next.whenData((plan) {
-        if (_draftMonth != plan.month) setState(() => _initializeDraft(plan));
-      });
+      next.whenData((plan) => setState(() => _initializeDraft(plan)));
+    });
+    // A sync can change what is counted: read the month again.
+    ref.listen(syncControllerProvider, (previous, next) {
+      if (previous == null || !previous.busy || next.busy) return;
+      ref.invalidate(monthThemesProvider(_month));
+      ref.invalidate(monthSuggestionsProvider(_month));
+      ref.read(monthPlanProvider(_month).notifier).load();
     });
     return AppShell(
       title: 'Month',
@@ -445,15 +479,18 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
               !plan.focusKnown &&
               plan.entries.isEmpty;
           final savedCurrent = plan.focusKnown && plan.state == 'current';
-          final entries = plan.focusKnown
+          // The saved current month shows the server's plan with the targets
+          // that wait for Apply. A month that is saved as a whole shows the
+          // draft.
+          final entries = plan.focusKnown && (savedCurrent || past)
               ? [
-                  for (final entry in plan.activeEntries) _entryMap(entry),
-                ].map((entry) {
-                  final draft = _draft.firstWhere(
-                      (item) => item['project_id'] == entry['project_id'],
-                      orElse: () => entry);
-                  return {...entry, ...draft};
-                }).toList()
+                  for (final entry in plan.activeEntries)
+                    {
+                      ..._entryMap(entry),
+                      if (_pendingTargets.containsKey(entry.projectId))
+                        'target': _pendingTargets[entry.projectId],
+                    },
+                ]
               : _draft;
           final suggestions = ref.watch(monthSuggestionsProvider(_month));
           return LayoutBuilder(builder: (context, constraints) {
@@ -532,6 +569,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                             keyResults: plan.keyResults,
                             onTargetChanged: (id, value) {
                               setState(() {
+                                _dirty = true;
                                 final index = _draft.indexWhere(
                                     (entry) => entry['project_id'] == id);
                                 if (index >= 0) _draft[index]['target'] = value;
@@ -555,10 +593,14 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                             readOnly: past,
                             onTargetChanged: (id, value) {
                               setState(() {
+                                if (savedCurrent) {
+                                  _pendingTargets[id] = value;
+                                  return;
+                                }
+                                _dirty = true;
                                 final index = _draft.indexWhere(
                                     (entry) => entry['project_id'] == id);
                                 if (index >= 0) _draft[index]['target'] = value;
-                                if (savedCurrent) _pendingTargets[id] = value;
                               });
                             },
                             onTargetValidityChanged: (id, valid) {
@@ -646,6 +688,11 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                           Text(
                               'No themes selected. You can still plan this month.',
                               style: Theme.of(context).textTheme.bodySmall),
+                      ],
+                      // What was completed in the month, as on Week and Year.
+                      if (plan.state != 'future') ...[
+                        const SizedBox(height: Space.lg),
+                        CategoriesCard(period: 'month', day: _first),
                       ],
                     ],
                   ),

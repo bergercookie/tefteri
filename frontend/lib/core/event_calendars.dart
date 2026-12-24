@@ -34,7 +34,10 @@ class EventCalendar {
 }
 
 /// Every calendar of every calendar connection that is on and not read-only.
-final eventCalendarsProvider = FutureProvider<List<EventCalendar>>((ref) async {
+// Not kept when nothing shows it, so that a newly connected or newly chosen calendar shows, and
+// a failed load is tried again.
+final eventCalendarsProvider =
+    FutureProvider.autoDispose<List<EventCalendar>>((ref) async {
   final dio = ref.watch(dioProvider);
   Future<List<Map<String, dynamic>>> list(String path) async {
     final r = await dio.get<Object?>(path);

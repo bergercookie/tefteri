@@ -194,6 +194,29 @@ final weeklyApiProvider =
 final weeklyPollIntervalProvider =
     Provider<Duration?>((_) => const Duration(seconds: 5));
 
+/// What the user chose in a look-back and did not save yet.
+class LookBackDraft {
+  /// The answer for each milestone, by id.
+  final Map<String, LookBackAnswer> answers = {};
+
+  /// The text of the reflection.
+  String reflection = '';
+
+  /// Forgets everything, after a save.
+  void clear() {
+    answers.clear();
+    reflection = '';
+  }
+}
+
+/// The unsaved look-back of each plan, kept while the app runs.
+final lookBackDraftProvider =
+    Provider.family<LookBackDraft, String>((ref, planId) {
+  // Another server or user starts with an empty draft.
+  ref.watch(weeklyApiProvider);
+  return LookBackDraft();
+});
+
 /// The state of one week, keyed by its Monday (`YYYY-MM-DD`). Every change
 /// answers with the new state, which replaces the old one at once.
 class WeeklyController extends StateNotifier<AsyncValue<WeeklyState>> {
@@ -226,6 +249,8 @@ class WeeklyController extends StateNotifier<AsyncValue<WeeklyState>> {
   /// message when it failed, else null.
   Future<String?> apply(
       Future<WeeklyState> Function(WeeklyApi api) call) async {
+    _writes++;
+    _writing++;
     try {
       final s = await call(_api);
       if (mounted) state = AsyncData(s);
@@ -235,8 +260,14 @@ class WeeklyController extends StateNotifier<AsyncValue<WeeklyState>> {
       // day before one fails), so read the state again.
       load();
       return apiErrorMessage(e);
+    } finally {
+      _writing--;
     }
   }
+
+  /// Writes started so far, and writes that are running.
+  int _writes = 0;
+  int _writing = 0;
 
   /// Gives [taskId] the day [day], or no day when [day] is null.
   Future<String?> setDay(String taskId, DateTime? day) => apply((api) async {
@@ -251,9 +282,11 @@ class WeeklyController extends StateNotifier<AsyncValue<WeeklyState>> {
   /// Reads the chosen projects again from the task app. A failure is
   /// ignored: the next poll tries again, and the old state stays.
   Future<void> poll() async {
+    final before = _writes;
     try {
       final s = await _api.refresh(week);
-      if (!mounted) return;
+      // An answer from before or during a write is older than what it shows.
+      if (!mounted || _writes != before || _writing > 0) return;
       refreshedAt = DateTime.now();
       state = AsyncData(s);
     } on DioException {

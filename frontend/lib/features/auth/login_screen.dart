@@ -41,6 +41,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _serverError;
   // "Stay signed in" is on by default, the usual choice on a personal device.
   bool _remember = true;
+  // A sign in is running: a second one would count against the login block.
+  bool _busy = false;
   Timer? _typing;
   // The address whose version is shown; it follows the server field.
   String? _probe;
@@ -127,8 +129,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: Space.md),
                     FilledButton(
                         key: const Key('login-button'),
-                        onPressed: _submit,
-                        child: const Text('Sign in')),
+                        onPressed: _busy ? null : _submit,
+                        child: Text(_busy ? 'Signing in...' : 'Sign in')),
                     _versionLine(text, scheme),
                   ],
                 ),
@@ -206,6 +208,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     if (widget._askServer) {
       final address = normalizeServerAddress(_server.text);
       if (address == null) {
@@ -216,9 +219,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _server.text = address;
       await ref.read(serverAddressProvider.notifier).set(address);
     }
-    await ref
-        .read(authControllerProvider.notifier)
-        .login(_user.text, _pass.text, remember: _remember);
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .login(_user.text.trim(), _pass.text, remember: _remember);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     // Tells the platform the login succeeded so it can offer to save the
     // credentials; with a failed login the context is cancelled instead.
     // The screen is usually gone by now when login succeeded.

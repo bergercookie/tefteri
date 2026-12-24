@@ -1,11 +1,20 @@
 /// Sign-in state and actions.
 library;
 
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
+import 'reminder_sync.dart';
+
+const _adminKey = 'session_is_admin';
+
+/// The message after the server ended the session.
+const sessionEndedMessage = 'Your session ended. Sign in again.';
 
 /// Whether the user is signed in, plus the last error message.
 @immutable
@@ -34,7 +43,7 @@ class AuthState {
 /// Controller for login and logout.
 class AuthController extends StateNotifier<AuthState> {
   /// Creates a controller using [_ref] for the API client.
-  AuthController(this._ref) : super(const AuthState());
+  AuthController(this._ref, [super.initial = const AuthState()]);
 
   final Ref _ref;
 
@@ -51,8 +60,12 @@ class AuthController extends StateNotifier<AuthState> {
           'remember': remember,
         },
       );
-      _ref.read(tokenStoreProvider.notifier).set(r.data!['token'] as String);
-      state = AuthState(signedIn: true, isAdmin: await _loadIsAdmin());
+      await _ref
+          .read(tokenStoreProvider.notifier)
+          .set(r.data!['token'] as String);
+      final admin = await _loadIsAdmin();
+      await _rememberAdmin(admin);
+      state = AuthState(signedIn: true, isAdmin: admin);
     } on DioException catch (e) {
       final detail = (e.response?.data is Map)
           ? (e.response!.data as Map)['detail']?.toString()
@@ -77,17 +90,51 @@ class AuthController extends StateNotifier<AuthState> {
     try {
       final r =
           await _ref.read(dioProvider).get<Map<String, dynamic>>('/auth/me');
-      state = AuthState(signedIn: true, isAdmin: r.data?['is_admin'] == true);
+      final admin = r.data?['is_admin'] == true;
+      await _rememberAdmin(admin);
+      state = AuthState(signedIn: true, isAdmin: admin);
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       final refused = status == 401 || status == 403;
       if (saved != null && !refused) {
-        state = const AuthState(signedIn: true);
+        state = AuthState(signedIn: true, isAdmin: await _rememberedAdmin());
         return;
       }
-      if (refused) _ref.read(tokenStoreProvider.notifier).set(null);
-      state = const AuthState();
+      if (refused) await _ref.read(tokenStoreProvider.notifier).set(null);
+      // The web client keeps no token: without a word, an unreachable server
+      // would look like a session that ended.
+      final silent = refused || _ref.read(tokenStoreProvider.notifier).persist;
+      state = AuthState(
+          error:
+              silent || e.response != null ? null : 'Cannot reach the server');
     }
+  }
+
+  /// Kept with a saved token, so that a start without a connection still knows
+  /// an administrator.
+  Future<void> _rememberAdmin(bool admin) async {
+    if (!_ref.read(tokenStoreProvider.notifier).persist) return;
+    await (await SharedPreferences.getInstance()).setBool(_adminKey, admin);
+  }
+
+  Future<bool> _rememberedAdmin() async {
+    if (!_ref.read(tokenStoreProvider.notifier).persist) return false;
+    return (await SharedPreferences.getInstance()).getBool(_adminKey) ?? false;
+  }
+
+  /// Called when the server refuses the session: shows the sign-in screen.
+  Future<void> expire() async {
+    if (!state.signedIn) return;
+    await _end(const AuthState(error: sessionEndedMessage));
+  }
+
+  Future<void> _end(AuthState next) async {
+    final reminders = _ref.read(reminderSyncProvider);
+    await _ref.read(tokenStoreProvider.notifier).set(null);
+    // Without a token the phone cancels the reminders of this user. A failure
+    // must not keep the user signed in.
+    unawaited(reminders.sync().catchError((Object _) {}));
+    if (mounted) state = next;
   }
 
   /// Reads the current user; a failure counts as "not an administrator".
@@ -108,11 +155,17 @@ class AuthController extends StateNotifier<AuthState> {
     } on DioException {
       // Token is dropped locally regardless.
     }
-    _ref.read(tokenStoreProvider.notifier).set(null);
-    state = const AuthState();
+    await _end(const AuthState());
   }
 }
 
+/// The state that the auth controller starts in.
+final initialAuthProvider = Provider<AuthState>((_) => const AuthState());
+
 /// Provides the auth controller.
 final authControllerProvider =
-    StateNotifierProvider<AuthController, AuthState>(AuthController.new);
+    StateNotifierProvider<AuthController, AuthState>((ref) {
+  final controller = AuthController(ref, ref.read(initialAuthProvider));
+  ref.listen(sessionExpiredProvider, (_, __) => controller.expire());
+  return controller;
+});

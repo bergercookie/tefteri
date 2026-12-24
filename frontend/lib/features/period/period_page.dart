@@ -123,8 +123,12 @@ class _PeriodPageState extends ConsumerState<PeriodPage> {
   Future<void> _complete(PlanTask task) =>
       _run(() => ref.read(planningApiProvider).completeTask(task.id));
 
-  Future<void> _link(PlanTask task) async {
-    final picked = await showTaskGoalPicker(context, year: DateTime.now().year);
+  /// The goals are those of the year of the task's day, or of the week shown.
+  Future<void> _link(PlanTask task, PeriodView view) async {
+    final day = task.dueAt?.toLocal() ??
+        task.scheduledStart?.toLocal() ??
+        DateTime.parse(view.start);
+    final picked = await showTaskGoalPicker(context, year: day.year);
     if (picked == null) return;
     await _run(
         () => ref.read(planningApiProvider).linkTaskToGoal(task.id, picked.id));
@@ -374,7 +378,7 @@ class _PeriodPageState extends ConsumerState<PeriodPage> {
               case 'unschedule':
                 _run(() => ref.read(planningApiProvider).unscheduleTask(t.id));
               case 'link':
-                _link(t);
+                _link(t, v);
               case 'unlink':
                 _run(() =>
                     ref.read(planningApiProvider).linkTaskToGoal(t.id, null));
