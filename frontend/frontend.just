@@ -23,7 +23,7 @@ test:
 test-android:
     flutter pub get
     flutter build apk --config-only
-    cd android && ./gradlew :app:testDebugUnitTest
+    cd android && ./gradlew --project-cache-dir "$PWD/.gradle" :app:testDebugUnitTest
 
 # TEFTERI_FLUTTER_VERSION (for example 1.4.0+3, from scripts/version.sh) sets the build
 # name and number of the builds below, and the version that the app shows (a --dart-define:
