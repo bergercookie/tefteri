@@ -143,7 +143,7 @@ async def test_conflict_and_cascades_on_postgres(pg_api: AsyncClient, world: Fak
 async def test_simultaneous_key_result_adds_respect_the_limit_on_postgres(
     pg_api: AsyncClient,
 ) -> None:
-    year = 2026
+    year = datetime.now(UTC).year  # a past year is read-only
     created = await pg_api.post(
         f"{V1}/annual/{year}/goals/bulk",
         json={
