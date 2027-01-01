@@ -41,8 +41,9 @@ void main() {
     expect(data, contains('/api/v1/reminders'));
     expect(data, contains('flutter.session_token'));
     expect(data, contains('flutter.server_address'));
-    expect(File('$_android/res/drawable/ic_stat_reminder.xml').existsSync(),
-        isTrue);
+    for (final icon in ['ic_stat_reminder', 'ic_stat_event']) {
+      expect(File('$_android/res/drawable/$icon.xml').existsSync(), isTrue);
+    }
     final strings = _read('$_android/res/values/widget_strings.xml');
     for (final kind in ['tasks', 'events', 'reviews']) {
       expect(strings, contains('name="reminders_channel_$kind"'));

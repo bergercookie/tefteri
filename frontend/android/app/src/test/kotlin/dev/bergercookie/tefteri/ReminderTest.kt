@@ -269,6 +269,23 @@ class ReminderTest {
     }
 
     @Test
+    fun `events have a calendar icon and the rest the mark of the app`() {
+        for ((id, kind) in listOf("task:1" to "task", "event:1" to "event", "weekly:1" to "weekly_review")) {
+            ReminderScheduler.show(context, item(id, 0).copy(kind = kind))
+        }
+        // The reminder and the header of its stack have the same icon.
+        for (n in notifications.allNotifications) {
+            val icon = if (n.channelId == ReminderScheduler.CHANNEL_EVENTS) {
+                R.drawable.ic_stat_event
+            } else {
+                R.drawable.ic_stat_reminder
+            }
+            assertEquals(n.channelId, icon, n.smallIcon.resId)
+        }
+        assertEquals(6, notifications.allNotifications.size)
+    }
+
+    @Test
     fun `the header of a stack goes away with its last task`() {
         val other = taskItem.copy(id = "task:def", taskId = "t-43")
         val event = taskItem.copy(id = "event:1", kind = "event", taskId = null)

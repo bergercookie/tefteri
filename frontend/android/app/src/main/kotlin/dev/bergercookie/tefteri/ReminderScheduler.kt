@@ -266,6 +266,10 @@ object ReminderScheduler {
             else -> CHANNEL_REVIEWS
         }
 
+    /** A calendar for the events, and the mark of the app for the rest. */
+    private fun iconOf(channel: String): Int =
+        if (channel == CHANNEL_EVENTS) R.drawable.ic_stat_event else R.drawable.ic_stat_reminder
+
     /** Shows the notification of [item]. [note] is a line under the text, for a button that failed. */
     fun show(context: Context, item: ReminderItem, note: String? = null) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -310,7 +314,7 @@ object ReminderScheduler {
         }
         val text = listOfNotNull(item.text(), note).joinToString("\n")
         val notification = builder
-            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setSmallIcon(iconOf(channel))
             .setContentTitle(item.title)
             .setContentText(note ?: item.text())
             .setStyle(Notification.BigTextStyle().bigText(text))
@@ -354,7 +358,7 @@ object ReminderScheduler {
             Notification.Builder(context)
         }
         val summary = builder
-            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setSmallIcon(iconOf(channel))
             .setContentTitle(title)
             .setSubText(title)
             .setContentIntent(tap)
