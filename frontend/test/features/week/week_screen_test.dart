@@ -543,7 +543,7 @@ void main() {
 
   testWidgets('a task can be linked to a goal of the annual plan',
       (tester) async {
-    final year = DateTime.now().year;
+    final year = _day.year;
     final api = _api({
       'PATCH /tasks/t2': taskJson('t2', 'x'),
       'GET /annual/$year': annualPlanJson(year: year, goals: [

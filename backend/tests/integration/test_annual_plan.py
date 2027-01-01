@@ -1,12 +1,14 @@
 """Annual-plan reads, atomic creation, goal edits and user isolation."""
 
 from collections.abc import Awaitable, Callable
+from datetime import date
 
 from httpx import AsyncClient
 
 from tests.conftest import V1
 
-YEAR = 2026
+# A past year is read-only, so the tests plan the current one.
+YEAR = date.today().year
 MakeUser = Callable[[str], Awaitable[AsyncClient]]
 
 
@@ -32,7 +34,7 @@ async def test_bulk_goal_create_trims_titles_and_records_edits(api: AsyncClient)
                             "metric": "Read books",
                             "start_value": 0,
                             "target": 12,
-                            "deadline": "2026-12-31",
+                            "deadline": f"{YEAR}-12-31",
                         }
                     ],
                 }
@@ -79,7 +81,7 @@ async def test_bad_key_result_rolls_back_the_whole_bulk_create(api: AsyncClient)
                             "metric": "A measure",
                             "start_value": 0,
                             "target": 10,
-                            "deadline": "2027-01-01",
+                            "deadline": f"{YEAR + 1}-01-01",
                         }
                     ],
                 },
@@ -118,7 +120,7 @@ async def test_a_yes_no_key_result_needs_no_numbers(api: AsyncClient) -> None:
                 {
                     "title": "Launch the site",
                     "key_results": [
-                        {"metric": "Site is live", "kind": "yes_no", "deadline": "2026-12-31"}
+                        {"metric": "Site is live", "kind": "yes_no", "deadline": f"{YEAR}-12-31"}
                     ],
                 }
             ]

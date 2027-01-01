@@ -18,7 +18,8 @@ from tefteri.main import create_app
 from tefteri.services.errors import Conflict
 from tests.conftest import V1
 
-YEAR = 2026
+# A past year is read-only, so the tests plan the current one.
+YEAR = date.today().year
 
 
 async def _goal(api: AsyncClient, title: str = "Goal") -> str:
@@ -34,7 +35,7 @@ async def _key_result(
     metric: str = "Measure",
     start: float = 0,
     target: float = 10,
-    deadline: str = "2026-12-31",
+    deadline: str = f"{YEAR}-12-31",
 ) -> dict[str, object]:
     response = await api.post(
         f"{V1}/annual/goals/{goal_id}/key-results",
@@ -77,7 +78,7 @@ async def test_fourth_active_key_result_is_rejected_and_retirement_frees_slot(
             "metric": "Fourth",
             "start_value": 0,
             "target": 10,
-            "deadline": "2026-12-31",
+            "deadline": f"{YEAR}-12-31",
         },
     )
     assert full.status_code == 409
@@ -97,7 +98,7 @@ async def test_key_result_validation_names_invalid_fields(api: AsyncClient) -> N
             "metric": "Measure",
             "start_value": 10,
             "target": 10,
-            "deadline": "2026-12-31",
+            "deadline": f"{YEAR}-12-31",
         },
     )
     outside_year = await api.post(
@@ -106,7 +107,7 @@ async def test_key_result_validation_names_invalid_fields(api: AsyncClient) -> N
             "metric": "Measure",
             "start_value": 0,
             "target": 10,
-            "deadline": "2027-01-01",
+            "deadline": f"{YEAR + 1}-01-01",
         },
     )
 
@@ -126,7 +127,7 @@ async def test_editing_fields_records_old_and_new_values_and_start_is_immutable(
         json={
             "metric": "  New measure ",
             "target": 20,
-            "deadline": "2026-11-30",
+            "deadline": f"{YEAR}-11-30",
             "start_value": 7,
         },
     )
@@ -143,7 +144,7 @@ async def test_editing_fields_records_old_and_new_values_and_start_is_immutable(
     assert values == {
         "metric": ("Measure", "New measure"),
         "target": ("10.0", "20.0"),
-        "deadline": ("2026-12-31", "2026-11-30"),
+        "deadline": (f"{YEAR}-12-31", f"{YEAR}-11-30"),
     }
 
 
