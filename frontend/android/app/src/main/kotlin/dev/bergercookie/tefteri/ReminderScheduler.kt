@@ -36,6 +36,9 @@ object ReminderScheduler {
     /** The channel of the weekly, monthly and annual reviews (the first channel, so it keeps its name). */
     const val CHANNEL_REVIEWS = "reminders"
 
+    /** The tag of the notification that heads a stack. A reminder has no tag, so the ids never clash. */
+    const val SUMMARY_TAG = "summary"
+
     private const val PREFS = "tefteri_reminders"
     private const val SCHEDULED = "scheduled"
     private const val FIRED = "fired"
@@ -241,6 +244,7 @@ object ReminderScheduler {
             TaskOutcome.Done -> {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 manager.cancel(item.id.hashCode())
+                removeEmptySummary(manager, channelOf(item), item.id.hashCode())
                 toast(context, context.getString(op.doneText))
                 sync(context)
             }
@@ -313,11 +317,65 @@ object ReminderScheduler {
             .setContentIntent(tap)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            // Tasks and events pile up in separate stacks.
+            // Tasks and events pile up in separate stacks, each under the summary of [showSummary].
             .setGroup(channel)
             .setWhen(item.fireAt)
             .build()
         // The same id replaces a notification that is there, so a reminder never shows twice.
         manager.notify(item.id.hashCode(), notification)
+        showSummary(context, manager, channel, item.fireAt)
+    }
+
+    /**
+     * Posts the notification that heads the stack of [channel]. Without it, Android does not make
+     * a stack of its own for a group, and piles all the notifications of the app together. Android
+     * shows it only as the header of the stack, and it makes no sound.
+     */
+    private fun showSummary(context: Context, manager: NotificationManager, channel: String, at: Long) {
+        val title = context.getString(
+            when (channel) {
+                CHANNEL_TASKS -> R.string.reminders_channel_tasks
+                CHANNEL_EVENTS -> R.string.reminders_channel_events
+                else -> R.string.reminders_channel_reviews
+            },
+        )
+        val open = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val tap = PendingIntent.getActivity(
+            context,
+            channel.hashCode(),
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, channel).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
+        val summary = builder
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(title)
+            .setSubText(title)
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setGroup(channel)
+            .setGroupSummary(true)
+            .setWhen(at)
+            .build()
+        manager.notify(SUMMARY_TAG, channel.hashCode(), summary)
+    }
+
+    /**
+     * Takes the header of the stack of [channel] away when no reminder is left under it. Android
+     * does this by itself when the person swipes the last one away, but not when the app does.
+     * [gone] is the reminder that was just cancelled, which may still be listed.
+     */
+    private fun removeEmptySummary(manager: NotificationManager, channel: String, gone: Int) {
+        val left = manager.activeNotifications.any {
+            it.notification.group == channel && it.tag != SUMMARY_TAG && it.id != gone
+        }
+        if (!left) manager.cancel(SUMMARY_TAG, channel.hashCode())
     }
 }

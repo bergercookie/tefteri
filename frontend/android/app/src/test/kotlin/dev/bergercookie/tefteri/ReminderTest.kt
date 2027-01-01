@@ -26,6 +26,9 @@ class ReminderTest {
     private val alarms get() = shadowOf(context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
     private val notifications get() =
         shadowOf(context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+    /** The reminders on the screen, without the headers of their stacks. */
+    private val shownReminders get() = notifications.allNotifications.filter { !isSummary(it) }
+    private val summaries get() = notifications.allNotifications.filter { isSummary(it) }
     private var server: ServerSocket? = null
     private val paths = mutableListOf<String>()
     private var status = 200
@@ -163,11 +166,11 @@ class ReminderTest {
         reminders = listOf(task)
         ReminderScheduler.sync(context, now)
         ReminderScheduler.fire(context, task, now)
-        val shown = notifications.allNotifications.single()
+        val shown = shownReminders.single()
         assertEquals("Call Sam", shown.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Due at 14:30", shown.extras.getString(Notification.EXTRA_TEXT))
         ReminderScheduler.fire(context, task, now)  // a second alarm for the same reminder
-        assertEquals(1, notifications.allNotifications.size)
+        assertEquals(1, shownReminders.size)
         // A sync that lists it again does not set its alarm again. (The alarm that went off is
         // still in the shadow of the alarm manager, because this test calls fire itself.)
         val before = exactAlarms().size
@@ -190,7 +193,7 @@ class ReminderTest {
         val task = item("task:1", 0)
         status = 500
         ReminderScheduler.fire(context, task, now)
-        assertEquals(1, notifications.allNotifications.size)
+        assertEquals(1, shownReminders.size)
     }
 
     @Test
@@ -213,7 +216,7 @@ class ReminderTest {
         )
         reminders = listOf(review)
         ReminderScheduler.fire(context, review, now)
-        val tap = notifications.allNotifications.single().contentIntent
+        val tap = shownReminders.single().contentIntent
         val intent = shadowOf(tap).savedIntent
         assertEquals("tefteri://app/week/plan?date=2030-03-11", intent.data.toString())
         assertNull(intent.type)
@@ -234,6 +237,47 @@ class ReminderTest {
     fun aReviewKeepsTheTextOfTheServer() {
         val review = ReminderItem("r", "weekly_review", "Review", "Look back.", now, "/")
         assertEquals("Look back.", review.text())
+    }
+
+    // --- The stacks ---
+
+    private fun isSummary(n: Notification) = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+
+    @Test
+    fun `tasks, events and reviews each have a stack of their own with one header`() {
+        for (id in listOf("1", "2")) {
+            ReminderScheduler.show(context, item("task:$id", 0))
+            ReminderScheduler.show(context, item("event:$id", 0).copy(kind = "event"))
+        }
+        ReminderScheduler.show(context, item("weekly:1", 0).copy(kind = "weekly_review"))
+
+        val groups = listOf(
+            ReminderScheduler.CHANNEL_TASKS,
+            ReminderScheduler.CHANNEL_EVENTS,
+            ReminderScheduler.CHANNEL_REVIEWS,
+        )
+        assertEquals(groups.sorted(), summaries.map { it.group }.sorted())
+        for (summary in summaries) {
+            assertEquals(summary.group, summary.channelId)
+            // The reminder makes the sound, not the header.
+            assertEquals(Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
+        }
+        assertEquals(
+            listOf(2, 2, 1),
+            groups.map { group -> shownReminders.count { it.group == group && it.channelId == group } },
+        )
+    }
+
+    @Test
+    fun `the header of a stack goes away with its last task`() {
+        val other = taskItem.copy(id = "task:def", taskId = "t-43")
+        val event = taskItem.copy(id = "event:1", kind = "event", taskId = null)
+        for (it in listOf(taskItem, other, event)) ReminderScheduler.show(context, it)
+
+        ReminderScheduler.runTaskAction(context, taskItem, TaskOp.COMPLETE)
+        assertEquals(2, summaries.size)
+        ReminderScheduler.runTaskAction(context, other, TaskOp.COMPLETE)
+        assertEquals(listOf(ReminderScheduler.CHANNEL_EVENTS), summaries.map { it.group })
     }
 
     // --- The buttons of the notification of a task ---

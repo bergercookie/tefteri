@@ -12,8 +12,8 @@ you get, when you get it, and how to change it.
 - A review reminder, when you did not do the weekly, monthly or annual review yet.
 
 Android shows the three kinds in three notification channels: Task reminders, Calendar event
-reminders and Review reminders. The notifications of one kind stack together, so when many pile
-up you can tell tasks from events. You can also change the sound or turn off one kind in the
+reminders and Review reminders. The notifications of each kind go into a stack of their own, so
+when many pile up, tasks and events stay apart. You can also change the sound or turn off one kind in the
 Android settings of the app, under Notifications.
 
 Tap a notification to open tefteri at the right place. A task or an event opens the planner on its
